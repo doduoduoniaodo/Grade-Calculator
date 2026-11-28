@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Grade Calculator</title>
+  <link rel="stylesheet" href="styles.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand"><span class="logo" aria-hidden="true">A+</span>Grade Calculator</div>
+    <div class="top-actions">
+      <button type="button" class="btn ghost small" data-action="export" title="Download all courses as a JSON backup">Export</button>
+      <button type="button" class="btn ghost small" data-action="import" title="Load courses from a JSON backup">Import</button>
+      <input type="file" id="import-file" accept="application/json,.json" hidden>
+    </div>
+  </header>
+
+  <div class="layout">
+    <aside class="sidebar" aria-label="Courses">
+      <section class="overall" id="overall" aria-label="Overall GPA" hidden>
+        <div class="eyebrow">Overall</div>
+        <div class="overall-row">
+          <div><span class="overall-num" data-out="overall-gpa">—</span><span class="overall-cap">GPA</span></div>
+          <div><span class="overall-num" data-out="overall-pct">—</span><span class="overall-cap">Average</span></div>
+        </div>
+        <p class="overall-note" data-out="overall-note" title="Weighted by each course's credits. Courses with no grades yet, or 0 credits, aren't counted."></p>
+      </section>
+      <div class="sidebar-head">
+        <h2>Courses</h2>
+        <button type="button" class="btn small" data-action="add-course">+ Add</button>
+      </div>
+      <nav id="course-list"></nav>
+      <p class="sidebar-note">Saved automatically in this browser.</p>
+    </aside>
+
+    <main id="main"></main>
+  </div>
+</body>
+</html>
