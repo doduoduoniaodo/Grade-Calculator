@@ -1,7 +1,7 @@
 {
   "name": "grade-calculator",
   "productName": "Grade Calculator",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Track course grades and GPA, and see what you need on the rest.",
   "private": true,
   "main": "desktop/main.js",
