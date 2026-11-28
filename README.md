@@ -10,9 +10,9 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/doduoduoniaodo/Grade-Calculator/releases/latest"><b>Download for Windows and macOS</b></a>
+  <a href="https://doduoduoniaodo.github.io/Grade-Calculator/"><b>Open in your browser</b></a>
   &nbsp;·&nbsp;
-  <a href="#use-it-in-a-browser">Use it in a browser</a>
+  <a href="https://github.com/doduoduoniaodo/Grade-Calculator/releases/latest"><b>Download for Windows and macOS</b></a>
 </p>
 
 ![A course in Grade Calculator: current grade, possible final range, what's needed on the remaining work, and the grade breakdown](docs/screenshots/course.png)
@@ -63,7 +63,9 @@ xattr -dr com.apple.quarantine "/Applications/Grade Calculator.app"
 
 ## Use it in a browser
 
-You don't have to install anything. Download this repository (**Code → Download ZIP**) or clone it, then open `index.html` in any modern browser. Your grades are saved in that browser on that computer.
+Open **[doduoduoniaodo.github.io/Grade-Calculator](https://doduoduoniaodo.github.io/Grade-Calculator/)**. There's nothing to download or install, and it works in any modern browser on a computer or phone. Your grades are saved in that browser on that device and are never sent anywhere.
+
+To use it without an internet connection, download this repository (**Code → Download ZIP**) or clone it, then open `index.html`.
 
 ## How to use it
 
@@ -117,7 +119,8 @@ Everything stays on your computer:
 
 | Version | Location |
 | --- | --- |
-| Browser | That browser's local storage |
+| Website | That browser's local storage, on that device |
+| Downloaded `index.html` | That browser's local storage, kept apart from the website's |
 | Windows app | `%APPDATA%\Grade Calculator` |
 | macOS app | `~/Library/Application Support/Grade Calculator` |
 
@@ -126,6 +129,8 @@ Each version keeps its own copy. Use **Export** and **Import** to move your data
 ## Development
 
 The app is plain HTML, CSS and JavaScript with no frameworks or build step. The desktop version wraps the same three files in [Electron](https://www.electronjs.org/), so any change shows up in both.
+
+The web version is published with GitHub Pages from the root of the `master` branch (**Settings → Pages**). Every push to `master` updates the site within a couple of minutes.
 
 You need [Node.js](https://nodejs.org/) (LTS) for the desktop app:
 
