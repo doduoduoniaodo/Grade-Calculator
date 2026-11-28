@@ -343,7 +343,11 @@ button.term-row:hover { background: var(--surface-2); }
 
 .cat-foot { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px 12px; padding-top: 6px; }
 .cat-foot .btn { margin-left: -10px; color: var(--accent); }
-.cat-info { font-size: 13px; color: var(--muted); }
+.cat-info { margin-left: auto; font-size: 13px; color: var(--muted); text-align: right; }
+.equal-toggle { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); cursor: pointer; user-select: none; }
+.equal-toggle input { width: 15px; height: 15px; margin: 0; accent-color: var(--accent); cursor: pointer; }
+.equal-toggle:has(input:checked) { color: var(--text); }
+.item-pct[data-tone="ignored"] { color: var(--muted); font-weight: 400; }
 
 .empty-cats {
   padding: 28px 20px; text-align: center; color: var(--muted);

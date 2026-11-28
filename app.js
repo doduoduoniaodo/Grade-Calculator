@@ -40,7 +40,7 @@
   const defaultScale = () => DEFAULT_SCALE.map(([letter, min, points]) => ({ letter, min, points: points.toFixed(1) }));
   const newTerm = (name) => ({ id: uid(), name, collapsed: false });
   const newCourse = (name, termId) => ({ id: uid(), termId, name, credits: 0.5, target: 85, scale: defaultScale(), categories: [] });
-  const newCategory = (name = '', weight = '') => ({ id: uid(), name, weight, items: [] });
+  const newCategory = (name = '', weight = '') => ({ id: uid(), name, weight, equal: false, items: [] });
   const newItem = (name = '', earned = '', possible = 100) => ({ id: uid(), name, earned, possible });
 
   function exampleCourse(termId) {
@@ -84,6 +84,7 @@
         id: String(cat?.id || uid()),
         name: String(cat?.name ?? ''),
         weight: cat?.weight ?? '',
+        equal: Boolean(cat?.equal),
         items: (Array.isArray(cat?.items) ? cat.items : []).map((it) => ({
           id: String(it?.id || uid()),
           name: String(it?.name ?? ''),
@@ -156,39 +157,59 @@
   }
 
   // ---------- Calculations ----------
-  // Points-based: a category's average is total earned / total possible over graded items.
-  // A score with no "out of" (or 0) counts as extra credit: it adds to earned points only.
+  // A category's score as a function of x, the average on its not-yet-graded work:
+  //   score(x) = f0 + slope·x      and `done` is the share of it already graded.
+  //
+  // By points (default): average = total earned / total possible over graded items, so each
+  //   assignment counts in proportion to its "out of". A score with no "out of" (or 0) is extra
+  //   credit: it adds to earned points only.
+  // Equally (cat.equal): average = mean of each graded assignment's percentage, so every
+  //   assignment with an "out of" counts the same. Scores without an "out of" can't count here.
+  // A category with nothing to count yet is entirely remaining work.
   function categoryStats(cat) {
-    let earned = 0, possible = 0, remaining = 0, graded = 0;
+    let earned = 0, possible = 0, remaining = 0, graded = 0, pending = 0, ratioSum = 0, ratioCount = 0;
     for (const it of cat.items) {
       const e = num(it.earned);
       const p = num(it.possible);
+      const hasMax = p != null && p > 0;
       if (e != null) {
-        earned += e;
-        if (p != null && p > 0) possible += p;
         graded++;
-      } else if (p != null && p > 0) {
+        earned += e;
+        if (hasMax) { possible += p; ratioSum += e / p; ratioCount++; }
+      } else if (hasMax) {
         remaining += p;
+        pending++;
       }
     }
-    return { earned, possible, remaining, graded, count: cat.items.length, pct: possible > 0 ? earned / possible : null };
+    const base = { graded, count: cat.items.length, equal: Boolean(cat.equal) };
+    if (cat.equal) {
+      const n = ratioCount + pending; // assignments that count
+      return {
+        ...base, n, graded: ratioCount, count: n,
+        pct: ratioCount ? ratioSum / ratioCount : null,
+        f0: n ? ratioSum / n : 0,
+        slope: n ? pending / n : 1,
+        done: n ? ratioCount / n : 0,
+      };
+    }
+    const total = possible + remaining;
+    return {
+      ...base,
+      pct: possible > 0 ? earned / possible : null,
+      f0: total > 0 ? earned / total : 0,
+      slope: total > 0 ? remaining / total : 1,
+      done: total > 0 ? possible / total : 0,
+    };
   }
 
   // The final grade is linear in x, the average score on all not-yet-graded work:
   //   final(x) = (A + B·x) / totalWeight
-  // A category with no assignments yet counts entirely as remaining work.
   function courseStats(course) {
-    const cats = course.categories.map((cat) => {
-      const st = categoryStats(cat);
-      const w = Math.max(0, num(cat.weight) ?? 0);
-      const total = st.possible + st.remaining;
-      return {
-        id: cat.id, w, ...st,
-        f0: total > 0 ? st.earned / total : 0,
-        slope: total > 0 ? st.remaining / total : 1,
-        done: total > 0 ? st.possible / total : 0,
-      };
-    });
+    const cats = course.categories.map((cat) => ({
+      id: cat.id,
+      w: Math.max(0, num(cat.weight) ?? 0),
+      ...categoryStats(cat),
+    }));
 
     const totalW = cats.reduce((sum, c) => sum + c.w, 0);
     let gradedW = 0, gradedSum = 0, A = 0, B = 0, doneW = 0;
@@ -532,6 +553,10 @@
         </div>
         <footer class="cat-foot">
           <button type="button" class="btn small ghost" data-action="add-item">+ Add assignment</button>
+          <label class="equal-toggle" title="On: every assignment counts the same, whatever it's out of. Off: assignments count by their points.">
+            <input type="checkbox" data-field="cat-equal"${cat.equal ? ' checked' : ''}>
+            Count each assignment equally
+          </label>
           <span class="cat-info" data-out="cat-info"></span>
         </footer>
       </article>`;
@@ -648,6 +673,7 @@
         info = 'No assignments yet — counts as remaining work.';
       } else {
         info = `${c.graded} of ${c.count} graded`;
+        if (c.equal && c.n && c.w > 0) info += ` · ${fmtNum(c.w / c.n)}% of the grade each`;
         if (c.pct != null && c.w > 0) info += ` · ${fmtNum(c.w * c.pct)} of ${fmtNum(c.w)} pts so far`;
       }
       set('cat-info', info, el);
@@ -662,13 +688,22 @@
         const p = num(it.possible);
         let text = '—';
         let tone = '';
+        let title = '';
         if (e != null) {
-          if (p != null && p > 0) text = fmtPct(e / p, 1);
-          else { text = `+${fmtNum(e)}`; tone = 'bonus'; }
+          if (p != null && p > 0) {
+            text = fmtPct(e / p, 1);
+          } else if (cat.equal) {
+            tone = 'ignored';
+            title = 'Not counted: when assignments count equally, each one needs an "Out of" value';
+          } else {
+            text = `+${fmtNum(e)}`;
+            tone = 'bonus';
+            title = 'Extra credit: added to earned points without adding to possible points';
+          }
         }
         const el = set('item-pct', text, row);
         el.dataset.tone = tone;
-        el.title = tone ? 'Extra credit: added to earned points without adding to possible points' : '';
+        el.title = title;
         row.classList.toggle('is-pending', e == null);
       }
     }
@@ -952,6 +987,7 @@
       case 'course-credits': course.credits = v; break;
       case 'cat-name': if (cat) cat.name = v; break;
       case 'cat-weight': if (cat) cat.weight = v; break;
+      case 'cat-equal': if (cat) cat.equal = el.checked; break;
       case 'item-name': if (item) item.name = v; break;
       case 'item-earned': if (item) item.earned = v; break;
       case 'item-possible': if (item) item.possible = v; break;

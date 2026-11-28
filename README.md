@@ -20,7 +20,7 @@
 ## Features
 
 - **Terms and courses.** Group courses under terms (Fall 2026, Winter 2027, …). Each term shows its own GPA and average, and you can collapse, reorder or rename terms and move courses between them.
-- **Grade breakdowns.** Give each course weighted categories (Homework 20%, Midterm 30%, Final 50%, …) and enter scores as points, like 18 out of 20, or as percentages.
+- **Grade breakdowns.** Give each course weighted categories (Homework 20%, Midterm 30%, Final 50%, …) and enter scores as points, like 18 out of 20, or as percentages. Within a category, assignments can count by their points or all count equally.
 - **Percentage, letter and GPA together.** Every course shows its current percentage, letter grade and grade points side by side.
 - **"What do I need?"** Set a target and see the average you need on the remaining work, plus your lowest and highest possible final grade.
 - **Term and overall GPA,** weighted by each course's credits.
@@ -80,13 +80,14 @@ More tips:
 
 - Click a term's name to see its summary, or the arrow beside it to collapse it.
 - To move a course to another term, use the **Term** menu at the top of the course page.
-- For extra credit, enter a score with *Out of* set to 0. The points are added without raising the total.
+- By default, a 27-point assignment counts less than a 100-point one in the same category. To make every assignment in a category count the same, tick **Count each assignment equally** at the bottom of the category. For example, 4 assignments in a 12% category are then worth 3% each.
+- For extra credit, enter a score with *Out of* set to 0. The points are added without raising the total. This only works when **Count each assignment equally** is off.
 - To leave a course out of your GPA (for example, pass/fail), set its credits to 0.
 - Use **Export** to save a backup file, and **Import** to load it into the browser version, the desktop app or another computer.
 
 ## How grades are calculated
 
-- **Category average:** points earned ÷ points possible, counting only assignments that have a score.
+- **Category average:** points earned ÷ points possible, counting only assignments that have a score, so each assignment counts in proportion to its points. With **Count each assignment equally** on, it's the plain average of each assignment's percentage instead, so every assignment counts the same.
 - **Current grade:** the category averages weighted by their weights. Only categories with at least one score count, so it reflects the graded work so far.
 - **Where you could finish:** your final grade if you score 0% (lowest) or 100% (highest) on everything that's left.
 - **What do I need?:** the average you need on all remaining work to reach your target. Remaining work means blank scores plus categories with no assignments yet.
