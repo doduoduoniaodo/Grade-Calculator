@@ -1,0 +1,35 @@
+# Builds the Windows installer and the macOS app on GitHub's machines.
+# Run it from the Actions tab ("Run workflow"), or push a tag like v1.0.0.
+# The finished files appear under the run's "Artifacts" section.
+name: Build desktop apps
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            platform: --win
+            files: dist/*.exe
+          - os: macos-latest
+            platform: --mac
+            files: dist/*.dmg
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npx electron-builder ${{ matrix.platform }} --publish never
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Grade-Calculator-${{ runner.os }}
+          path: ${{ matrix.files }}

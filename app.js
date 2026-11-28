@@ -537,6 +537,33 @@
     if (select) el.select();
   }
 
+  // ---------- Dialogs ----------
+  // In-page replacement for confirm()/alert(). Behaves the same in the browser and the desktop
+  // app (native pop-ups there can leave text fields unable to take focus on Windows).
+  function showDialog({ message, confirmLabel = 'OK', danger = false, alertOnly = false }) {
+    return new Promise((resolve) => {
+      const dlg = document.createElement('dialog');
+      dlg.className = 'modal';
+      dlg.innerHTML = `
+        <form method="dialog">
+          <p class="modal-msg"></p>
+          <div class="modal-actions">
+            ${alertOnly ? '' : '<button type="submit" class="btn" value="cancel" autofocus>Cancel</button>'}
+            <button type="submit" class="btn ${danger ? 'danger-solid' : 'primary'}" value="ok"${alertOnly ? ' autofocus' : ''}>${esc(confirmLabel)}</button>
+          </div>
+        </form>`;
+      $('.modal-msg', dlg).textContent = message;
+      dlg.addEventListener('close', () => {
+        resolve(dlg.returnValue === 'ok');
+        dlg.remove();
+      });
+      document.body.appendChild(dlg);
+      dlg.showModal();
+    });
+  }
+  const confirmDialog = (message, confirmLabel) => showDialog({ message, confirmLabel, danger: true });
+  const alertDialog = (message) => showDialog({ message, alertOnly: true });
+
   // ---------- Import / export ----------
   function exportData() {
     const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
@@ -564,12 +591,12 @@
       state.activeId = data.courses[0].id;
       commit();
     } catch (err) {
-      alert(`Couldn't import: ${err.message}`);
+      alertDialog(`Couldn't import: ${err.message}`);
     }
   });
 
   // ---------- Events ----------
-  document.addEventListener('click', (e) => {
+  document.addEventListener('click', async (e) => {
     const btn = e.target.closest('[data-action]');
     if (!btn) return;
     const course = activeCourse();
@@ -599,8 +626,10 @@
         window.scrollTo({ top: 0 });
         break;
       case 'delete-course': {
-        if (!course || !confirm(`Delete “${course.name.trim() || 'Untitled course'}” and all its grades?`)) break;
+        if (!course) break;
+        const ok = await confirmDialog(`Delete “${course.name.trim() || 'Untitled course'}” and all its grades?`, 'Delete course');
         const idx = state.courses.indexOf(course);
+        if (!ok || idx < 0) break;
         state.courses.splice(idx, 1);
         state.activeId = state.courses[Math.min(idx, state.courses.length - 1)]?.id ?? null;
         commit();
@@ -615,12 +644,15 @@
         focusField(`${sel('data-cat', c.id)} [data-field="cat-name"]`);
         break;
       }
-      case 'delete-category':
+      case 'delete-category': {
         if (!cat) break;
-        if (cat.items.length && !confirm(`Delete “${cat.name.trim() || 'this category'}” and its ${cat.items.length} assignment(s)?`)) break;
-        course.categories.splice(course.categories.indexOf(cat), 1);
+        if (cat.items.length && !(await confirmDialog(`Delete “${cat.name.trim() || 'this category'}” and its ${cat.items.length} assignment(s)?`, 'Delete category'))) break;
+        const idx = course.categories.indexOf(cat);
+        if (idx < 0) break;
+        course.categories.splice(idx, 1);
         commit();
         break;
+      }
       case 'add-item': {
         if (!cat) break;
         const it = newItem(`${cat.name.trim() || 'Assignment'} ${cat.items.length + 1}`);
@@ -715,6 +747,11 @@
   main.addEventListener('toggle', (e) => {
     if (e.target.matches?.('.scale')) scaleOpen = e.target.open;
   }, true);
+
+  // In the desktop app, grades live in the app's own storage rather than a browser's.
+  if (/\bElectron\//.test(navigator.userAgent)) {
+    $('.sidebar-note').textContent = 'Saved automatically on this computer.';
+  }
 
   renderAll();
 })();
