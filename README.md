@@ -1,8 +1,9 @@
 # Grade Calculator
 
-Track your grades course by course: set up each course's grade breakdown, enter your scores,
-and see your percentage, letter grade and GPA, what you need on the remaining work, and your
-overall GPA across courses (weighted by credits).
+Track your grades term by term: group courses under terms (like Fall 2026), set up each
+course's grade breakdown, enter your scores, and see your percentage, letter grade and GPA,
+what you need on the remaining work, and your GPA for each term and overall (weighted by
+credits).
 
 The same app runs in two ways. Both use `index.html`, `styles.css` and `app.js`, so a change
 there shows up in both.

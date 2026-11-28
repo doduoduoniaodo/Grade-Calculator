@@ -16,6 +16,7 @@
 
   const ICON_TRASH = '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M4 7h16M10 11v6M14 11v6M5 7l1 12a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg>';
   const ICON_X = '<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M6 6l12 12M18 6L6 18"/></svg>';
+  const ICON_CHEVRON = '<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" d="M6 9l6 6 6-6"/></svg>';
 
   // ---------- Helpers ----------
   const $ = (sel, root = document) => root.querySelector(sel);
@@ -37,12 +38,13 @@
 
   // ---------- Model ----------
   const defaultScale = () => DEFAULT_SCALE.map(([letter, min, points]) => ({ letter, min, points: points.toFixed(1) }));
-  const newCourse = (name) => ({ id: uid(), name, credits: 0.5, target: 85, scale: defaultScale(), categories: [] });
+  const newTerm = (name) => ({ id: uid(), name, collapsed: false });
+  const newCourse = (name, termId) => ({ id: uid(), termId, name, credits: 0.5, target: 85, scale: defaultScale(), categories: [] });
   const newCategory = (name = '', weight = '') => ({ id: uid(), name, weight, items: [] });
   const newItem = (name = '', earned = '', possible = 100) => ({ id: uid(), name, earned, possible });
 
-  function exampleCourse() {
-    const course = newCourse('PSYC 101 – Intro to Psychology');
+  function exampleCourse(termId) {
+    const course = newCourse('PSYC 101 – Intro to Psychology', termId);
     const cat = (name, weight, rows) => {
       const c = newCategory(name, weight);
       c.items = rows.map(([n, e, p]) => newItem(n, e, p));
@@ -67,9 +69,13 @@
 
   // Coerce anything loaded from storage or an imported file into a safe shape.
   function normalize(data) {
+    const terms = (Array.isArray(data?.terms) ? data.terms : [])
+      .filter((t) => t && typeof t === 'object')
+      .map((t) => ({ id: String(t.id || uid()), name: String(t.name ?? ''), collapsed: Boolean(t.collapsed) }));
     const list = Array.isArray(data?.courses) ? data.courses : [];
     const courses = list.filter((c) => c && typeof c === 'object').map((c) => ({
       id: String(c.id || uid()),
+      termId: c.termId == null ? null : String(c.termId),
       name: String(c.name ?? ''),
       credits: c.credits ?? 0.5,
       target: c.target ?? 85,
@@ -86,8 +92,28 @@
         })),
       })),
     }));
-    const activeId = courses.some((c) => c.id === data?.activeId) ? data.activeId : courses[0]?.id ?? null;
-    return { courses, activeId };
+
+    // Courses saved before terms existed (or pointing at a missing term) are gathered into one term.
+    const termIds = new Set(terms.map((t) => t.id));
+    let fallback = null;
+    for (const c of courses) {
+      if (termIds.has(c.termId)) continue;
+      if (!fallback) {
+        fallback = newTerm(terms.length ? 'Other courses' : 'Term 1');
+        terms.push(fallback);
+      }
+      c.termId = fallback.id;
+    }
+
+    // What's open: the saved selection, the course open in older versions, or the first course/term.
+    const saved = data?.selection;
+    let selection = null;
+    if (saved?.type === 'course' && courses.some((c) => c.id === saved.id)) selection = { type: 'course', id: saved.id };
+    else if (saved?.type === 'term' && terms.some((t) => t.id === saved.id)) selection = { type: 'term', id: saved.id };
+    else if (courses.some((c) => c.id === data?.activeId)) selection = { type: 'course', id: data.activeId };
+    else if (courses[0]) selection = { type: 'course', id: courses[0].id };
+    else if (terms[0]) selection = { type: 'term', id: terms[0].id };
+    return { terms, courses, selection };
   }
 
   function load() {
@@ -95,7 +121,7 @@
       const raw = localStorage.getItem(STORAGE_KEY);
       if (raw) return normalize(JSON.parse(raw));
     } catch { /* storage unavailable or corrupt: start fresh */ }
-    return { courses: [], activeId: null };
+    return { terms: [], courses: [], selection: null };
   }
 
   function save() {
@@ -103,8 +129,31 @@
   }
 
   let state = load();
+  // Persist right away so data upgraded from an older format (e.g. the auto-created first term) stays stable.
+  if (state.terms.length) save();
   let scaleOpen = false;
-  const activeCourse = () => state.courses.find((c) => c.id === state.activeId) || null;
+
+  const activeCourse = () => (state.selection?.type === 'course' && state.courses.find((c) => c.id === state.selection.id)) || null;
+  const activeTerm = () => (state.selection?.type === 'term' && state.terms.find((t) => t.id === state.selection.id)) || null;
+  const termOf = (course) => state.terms.find((t) => t.id === course.termId) || null;
+  const coursesIn = (term) => state.courses.filter((c) => c.termId === term.id);
+  const termName = (term) => term?.name.trim() || 'Untitled term';
+  const courseName = (course) => course.name.trim() || 'Untitled course';
+
+  function selectCourse(id) {
+    const course = state.courses.find((c) => c.id === id);
+    if (!course) return;
+    state.selection = { type: 'course', id };
+    const term = termOf(course);
+    if (term) term.collapsed = false; // keep the open course visible in the sidebar
+  }
+  const selectTerm = (id) => { state.selection = { type: 'term', id }; };
+
+  // If the selected course/term no longer exists, fall back to the first term (or nothing).
+  function ensureSelection() {
+    if (activeCourse() || activeTerm()) return;
+    state.selection = state.terms[0] ? { type: 'term', id: state.terms[0].id } : null;
+  }
 
   // ---------- Calculations ----------
   // Points-based: a category's average is total earned / total possible over graded items.
@@ -181,10 +230,10 @@
   // e.g. "A- · 3.7 GPA"
   const gradeLabel = (g) => (g ? [g.letter, gpaText(g)].filter(Boolean).join(' · ') : '');
 
-  // Credit-weighted GPA and percentage across every course that has grades and > 0 credits.
-  function overallStats() {
+  // Credit-weighted GPA and percentage across the given courses that have grades and > 0 credits.
+  function gpaStats(courses) {
     let counted = 0, credits = 0, pctSum = 0, gpaCredits = 0, gpaSum = 0;
-    for (const c of state.courses) {
+    for (const c of courses) {
       const cr = num(c.credits);
       if (cr == null || cr <= 0) continue;
       const s = courseStats(c);
@@ -202,6 +251,14 @@
       gpa: gpaCredits > 0 ? gpaSum / gpaCredits : null,
     };
   }
+
+  // e.g. "2 of 3 courses · 1.5 credits"
+  function coverageText(st, total) {
+    const courses = st.counted === total ? `${total} course${total === 1 ? '' : 's'}` : `${st.counted} of ${total} courses`;
+    return `${courses} · ${fmtNum(st.credits)} credit${st.credits === 1 ? '' : 's'}`;
+  }
+  // e.g. "82.1% · 3.45 GPA"
+  const statsLine = (st) => [fmtPct(st.pct, 1), st.gpa != null ? `${st.gpa.toFixed(2)} GPA` : ''].filter(Boolean).join(' · ');
 
   function neededMessage(s, course) {
     if (s.totalW <= 0) return { tone: '', html: 'Add categories with weights to see what you need.' };
@@ -237,6 +294,7 @@
   // Structural changes (add/remove/switch) re-render; typing only calls refresh(),
   // which updates computed text in place so inputs keep focus.
   function renderAll() {
+    ensureSelection();
     renderSidebar();
     renderMain();
     refresh();
@@ -249,48 +307,136 @@
 
   function renderSidebar() {
     const list = $('#course-list');
-    if (!state.courses.length) {
-      list.innerHTML = '<p class="sidebar-empty">No courses yet.</p>';
+    if (!state.terms.length) {
+      list.innerHTML = '<p class="sidebar-empty">No terms yet.</p>';
       return;
     }
-    list.innerHTML = state.courses.map((c) => {
-      const active = c.id === state.activeId;
-      return `
-        <button type="button" class="course-link${active ? ' is-active' : ''}" data-action="select-course" data-id="${esc(c.id)}"${active ? ' aria-current="page"' : ''}>
-          <span class="course-link-name" data-out="course-name"></span>
-          <span class="course-link-grade" data-out="course-grade"></span>
-        </button>`;
-    }).join('');
+    const isOpen = (type, id) => state.selection?.type === type && state.selection.id === id;
+    const current = (type, id) => (isOpen(type, id) ? ' is-active" aria-current="page' : '');
+    list.innerHTML = state.terms.map((t) => `
+      <div class="term${t.collapsed ? ' is-collapsed' : ''}" data-term="${esc(t.id)}">
+        <div class="term-head">
+          <button type="button" class="term-toggle" data-action="toggle-term" aria-expanded="${!t.collapsed}" title="${t.collapsed ? 'Show courses' : 'Hide courses'}" aria-label="${t.collapsed ? 'Show courses' : 'Hide courses'}">${ICON_CHEVRON}</button>
+          <button type="button" class="term-link${current('term', t.id)}" data-action="select-term" data-id="${esc(t.id)}">
+            <span class="term-link-name" data-out="term-name"></span>
+            <span class="term-link-stats" data-out="term-stats"></span>
+          </button>
+        </div>
+        <div class="term-courses"${t.collapsed ? ' hidden' : ''}>
+          ${coursesIn(t).map((c) => `
+            <button type="button" class="course-link${current('course', c.id)}" data-action="select-course" data-id="${esc(c.id)}">
+              <span class="course-link-name" data-out="course-name"></span>
+              <span class="course-link-grade" data-out="course-grade"></span>
+            </button>`).join('')}
+          <button type="button" class="add-course-link" data-action="add-course">+ Add course</button>
+        </div>
+      </div>`).join('');
   }
 
   function renderMain() {
-    const main = $('#main');
     const course = activeCourse();
-    if (!course) {
-      main.innerHTML = `
-        <section class="empty">
-          <span class="logo" aria-hidden="true">A+</span>
-          <h1>Track your grades, course by course</h1>
-          <p>Add a course, set up its grade breakdown (like Homework 20%, Midterm 30%, Final 50%), then enter your scores to see your current grade and what you need on the rest.</p>
-          <div class="empty-actions">
-            <button type="button" class="btn primary" data-action="add-course">Add a course</button>
-            <button type="button" class="btn" data-action="load-example">Try an example</button>
-          </div>
-        </section>`;
-      return;
-    }
+    const term = activeTerm();
+    $('#main').innerHTML = course ? courseView(course) : term ? termView(term) : emptyView();
+  }
 
-    main.innerHTML = `
+  function emptyView() {
+    return `
+      <section class="empty">
+        <span class="logo" aria-hidden="true">A+</span>
+        <h1>Track your grades, term by term</h1>
+        <p>Add a term (like Fall 2026) and its courses, set up each course's grade breakdown (like Homework 20%, Midterm 30%, Final 50%), then enter your scores to see your grades, GPA and what you need on the rest.</p>
+        <div class="empty-actions">
+          <button type="button" class="btn primary" data-action="add-term">Add a term</button>
+          <button type="button" class="btn" data-action="load-example">Try an example</button>
+        </div>
+      </section>`;
+  }
+
+  // Overview of one term: its GPA, average and a table of its courses.
+  function termView(term) {
+    const courses = coursesIn(term);
+    const st = gpaStats(courses);
+    const idx = state.terms.indexOf(term);
+    const totalCredits = courses.reduce((sum, c) => sum + Math.max(0, num(c.credits) ?? 0), 0);
+    const credits = (n) => `${fmtNum(n)} credit${n === 1 ? '' : 's'}`;
+    const rows = courses.map((c) => {
+      const s = courseStats(c);
+      const g = gradeFor(c, s.current);
+      const cr = num(c.credits) ?? 0;
+      const summary = s.current == null ? 'No grades yet' : [fmtPct(s.current, 1), gradeLabel(g)].filter(Boolean).join(' · ');
+      return `
+        <button type="button" class="term-row" data-action="select-course" data-id="${esc(c.id)}">
+          <span class="term-row-name">${esc(courseName(c))}</span>
+          <span class="term-row-cell">${fmtNum(cr)}</span>
+          <span class="term-row-cell">${fmtPct(s.current, 1)}</span>
+          <span class="term-row-cell">${esc(g?.letter || '—')}</span>
+          <span class="term-row-cell">${g?.points != null ? fmtGpa(g.points) : '—'}</span>
+          <span class="term-row-sub">${esc(summary)} · ${credits(cr)}</span>
+        </button>`;
+    }).join('');
+
+    return `
       <section class="course-head">
-        <input class="course-title" data-field="course-name" value="${esc(course.name)}" placeholder="Course name" aria-label="Course name" autocomplete="off">
-        <label class="weight-field" title="Weights this course in your overall GPA. Set to 0 to leave it out.">
-          Credits
-          <input type="number" data-field="course-credits" value="${esc(course.credits)}" min="0" step="any" placeholder="0" inputmode="decimal" aria-label="Course credits">
-        </label>
-        <button type="button" class="btn ghost danger small" data-action="delete-course">Delete course</button>
+        <input class="course-title" data-field="term-name" value="${esc(term.name)}" placeholder="Term name (e.g. Fall 2026)" aria-label="Term name" autocomplete="off">
+        <div class="page-actions">
+          <button type="button" class="btn ghost small" data-action="move-term" data-dir="-1"${idx === 0 ? ' disabled' : ''}>Move up</button>
+          <button type="button" class="btn ghost small" data-action="move-term" data-dir="1"${idx === state.terms.length - 1 ? ' disabled' : ''}>Move down</button>
+          <button type="button" class="btn ghost danger small" data-action="delete-term">Delete term</button>
+        </div>
       </section>
 
-      <section class="summary" aria-label="Summary">
+      <section class="summary" aria-label="Term summary">
+        <div class="card">
+          <div class="eyebrow">Term GPA</div>
+          <div class="big">${st.gpa == null ? '—' : st.gpa.toFixed(2)}</div>
+          <p class="grade-note">${st.counted ? `Based on ${coverageText(st, courses.length)}` : 'Enter grades in a course to see the term GPA.'}</p>
+        </div>
+        <div class="card">
+          <div class="eyebrow">Term average</div>
+          <div class="big">${fmtPct(st.pct, 1)}</div>
+          <p class="grade-note">${st.counted ? 'Weighted by credits' : ''}</p>
+        </div>
+        <div class="card">
+          <div class="eyebrow">Courses</div>
+          <div class="big">${courses.length}</div>
+          <p class="grade-note">${credits(totalCredits)} in total</p>
+        </div>
+      </section>
+
+      <section aria-label="Courses in this term">
+        <div class="section-head spaced"><h2>Courses</h2></div>
+        ${courses.length
+          ? `<div class="card term-table">
+              <div class="term-row term-row-head" aria-hidden="true"><span>Course</span><span>Credits</span><span>Grade</span><span>Letter</span><span>GPA</span></div>
+              ${rows}
+            </div>`
+          : '<div class="empty-cats">No courses in this term yet.</div>'}
+        <button type="button" class="btn add-cat" data-action="add-course" data-term="${esc(term.id)}">+ Add course</button>
+      </section>`;
+  }
+
+  function courseView(course) {
+    const term = termOf(course);
+    return `
+      ${term ? `<button type="button" class="crumb" data-action="select-term" data-id="${esc(term.id)}">‹ ${esc(termName(term))}</button>` : ''}
+      <section class="course-head">
+        <input class="course-title" data-field="course-name" value="${esc(course.name)}" placeholder="Course name" aria-label="Course name" autocomplete="off">
+        <div class="page-actions">
+          <label class="weight-field" title="Move this course to another term">
+            Term
+            <select data-field="course-term" aria-label="Term">
+              ${state.terms.map((t) => `<option value="${esc(t.id)}"${t.id === course.termId ? ' selected' : ''}>${esc(termName(t))}</option>`).join('')}
+            </select>
+          </label>
+          <label class="weight-field" title="Weights this course in your term and overall GPA. Set to 0 to leave it out.">
+            Credits
+            <input type="number" data-field="course-credits" value="${esc(course.credits)}" min="0" step="any" placeholder="0" inputmode="decimal" aria-label="Course credits">
+          </label>
+          <button type="button" class="btn ghost danger small" data-action="delete-course">Delete course</button>
+        </div>
+      </section>
+
+      <section class="summary" aria-label="Course summary">
         <div class="card grade-card">
           <div class="eyebrow">Current grade</div>
           <div class="big" data-out="current">—</div>
@@ -407,23 +553,30 @@
     const total = state.courses.length;
     el.hidden = !total;
     if (!total) return;
-    const ov = overallStats();
+    const ov = gpaStats(state.courses);
     $('[data-out="overall-gpa"]', el).textContent = ov.gpa == null ? '—' : ov.gpa.toFixed(2);
     $('[data-out="overall-pct"]', el).textContent = fmtPct(ov.pct, 1);
-    const courses = ov.counted === total ? `${total} course${total === 1 ? '' : 's'}` : `${ov.counted} of ${total} courses`;
     $('[data-out="overall-note"]', el).textContent = ov.counted
-      ? `${courses} · ${fmtNum(ov.credits)} credit${ov.credits === 1 ? '' : 's'}, weighted by credits`
+      ? `All terms · ${coverageText(ov, total)}`
       : 'Enter grades in a course to see your overall GPA.';
   }
 
   // Update every computed value in place.
   function refresh() {
     refreshOverall();
+    for (const el of $$('#course-list .term')) {
+      const t = state.terms.find((x) => x.id === el.dataset.term);
+      if (!t) continue;
+      const courses = coursesIn(t);
+      const st = gpaStats(courses);
+      $('[data-out="term-name"]', el).textContent = termName(t);
+      $('[data-out="term-stats"]', el).textContent = !courses.length ? 'No courses yet' : st.counted ? statsLine(st) : 'No grades yet';
+    }
     for (const link of $$('.course-link')) {
       const c = state.courses.find((x) => x.id === link.dataset.id);
       if (!c) continue;
       const s = courseStats(c);
-      $('[data-out="course-name"]', link).textContent = c.name.trim() || 'Untitled course';
+      $('[data-out="course-name"]', link).textContent = courseName(c);
       $('[data-out="course-grade"]', link).textContent = s.current == null
         ? 'No grades yet'
         : [fmtPct(s.current, 1), gradeLabel(gradeFor(c, s.current))].filter(Boolean).join(' · ');
@@ -582,13 +735,22 @@
     if (!file) return;
     try {
       const data = normalize(JSON.parse(await file.text()));
-      if (!data.courses.length) throw new Error('no courses found in that file.');
-      const existing = new Set(state.courses.map((c) => c.id));
+      if (!data.courses.length && !data.terms.length) throw new Error('no terms or courses found in that file.');
+      // Add to what's here; give anything whose id is already taken a new one.
+      const termIds = new Set(state.terms.map((t) => t.id));
+      const courseIds = new Set(state.courses.map((c) => c.id));
+      const renamed = new Map();
+      for (const t of data.terms) {
+        if (termIds.has(t.id)) { const id = uid(); renamed.set(t.id, id); t.id = id; }
+        state.terms.push(t);
+      }
       for (const c of data.courses) {
-        if (existing.has(c.id)) c.id = uid();
+        if (renamed.has(c.termId)) c.termId = renamed.get(c.termId);
+        if (courseIds.has(c.id)) c.id = uid();
         state.courses.push(c);
       }
-      state.activeId = data.courses[0].id;
+      if (data.courses[0]) selectCourse(data.courses[0].id);
+      else selectTerm(data.terms[0].id);
       commit();
     } catch (err) {
       alertDialog(`Couldn't import: ${err.message}`);
@@ -604,34 +766,89 @@
     const cat = catEl && course ? course.categories.find((c) => c.id === catEl.dataset.cat) : null;
     const itemEl = btn.closest('[data-item]');
 
+    const termEl = btn.closest('[data-term]');
+    const clickedTerm = termEl ? state.terms.find((t) => t.id === termEl.dataset.term) : null;
+
     switch (btn.dataset.action) {
+      case 'add-term': {
+        const t = newTerm(`Term ${state.terms.length + 1}`);
+        state.terms.push(t);
+        selectTerm(t.id);
+        commit();
+        focusField('[data-field="term-name"]', true);
+        break;
+      }
+      case 'select-term':
+        selectTerm(btn.dataset.id);
+        commit();
+        window.scrollTo({ top: 0 });
+        break;
+      case 'toggle-term':
+        if (!clickedTerm) break;
+        clickedTerm.collapsed = !clickedTerm.collapsed;
+        save();
+        renderSidebar();
+        refresh();
+        break;
+      case 'move-term': {
+        const term = activeTerm();
+        if (!term) break;
+        const i = state.terms.indexOf(term);
+        const j = i + Number(btn.dataset.dir);
+        if (j < 0 || j >= state.terms.length) break;
+        [state.terms[i], state.terms[j]] = [state.terms[j], state.terms[i]];
+        commit();
+        break;
+      }
+      case 'delete-term': {
+        const term = activeTerm();
+        if (!term) break;
+        const n = coursesIn(term).length;
+        if (n && !(await confirmDialog(`Delete “${termName(term)}” and its ${n} course${n === 1 ? '' : 's'}? To keep a course, open it and move it to another term first.`, 'Delete term'))) break;
+        const idx = state.terms.indexOf(term);
+        if (idx < 0) break;
+        state.terms.splice(idx, 1);
+        state.courses = state.courses.filter((c) => c.termId !== term.id);
+        const next = state.terms[Math.min(idx, state.terms.length - 1)];
+        state.selection = next ? { type: 'term', id: next.id } : null;
+        commit();
+        break;
+      }
       case 'add-course': {
-        const c = newCourse(`Course ${state.courses.length + 1}`);
+        // Into the term that was clicked, else the one on screen, else the last term (made if needed).
+        let term = clickedTerm || activeTerm() || (course && termOf(course)) || state.terms.at(-1);
+        if (!term) {
+          term = newTerm('Term 1');
+          state.terms.push(term);
+        }
+        const c = newCourse(`Course ${coursesIn(term).length + 1}`, term.id);
         state.courses.push(c);
-        state.activeId = c.id;
+        selectCourse(c.id);
         commit();
         focusField('[data-field="course-name"]', true);
         break;
       }
       case 'load-example': {
-        const c = exampleCourse();
+        const t = newTerm('Example term');
+        state.terms.push(t);
+        const c = exampleCourse(t.id);
         state.courses.push(c);
-        state.activeId = c.id;
+        selectCourse(c.id);
         commit();
         break;
       }
       case 'select-course':
-        state.activeId = btn.dataset.id;
+        selectCourse(btn.dataset.id);
         commit();
         window.scrollTo({ top: 0 });
         break;
       case 'delete-course': {
         if (!course) break;
-        const ok = await confirmDialog(`Delete “${course.name.trim() || 'Untitled course'}” and all its grades?`, 'Delete course');
+        const ok = await confirmDialog(`Delete “${courseName(course)}” and all its grades?`, 'Delete course');
         const idx = state.courses.indexOf(course);
         if (!ok || idx < 0) break;
         state.courses.splice(idx, 1);
-        state.activeId = state.courses[Math.min(idx, state.courses.length - 1)]?.id ?? null;
+        state.selection = { type: 'term', id: course.termId };
         commit();
         break;
       }
@@ -698,8 +915,28 @@
   main.addEventListener('input', (e) => {
     const el = e.target;
     const field = el.dataset.field;
+    if (!field) return;
+
+    if (field === 'term-name') {
+      const term = activeTerm();
+      if (!term) return;
+      term.name = el.value;
+      save();
+      refresh();
+      return;
+    }
+
     const course = activeCourse();
-    if (!field || !course) return;
+    if (!course) return;
+
+    if (field === 'course-term') {
+      const term = state.terms.find((t) => t.id === el.value);
+      if (!term) return;
+      course.termId = term.id;
+      term.collapsed = false;
+      commit(); // the course moves to a different group in the sidebar
+      return;
+    }
 
     const catEl = el.closest('[data-cat]');
     const cat = catEl ? course.categories.find((c) => c.id === catEl.dataset.cat) : null;
@@ -731,7 +968,7 @@
   main.addEventListener('keydown', (e) => {
     if (e.key !== 'Enter' || e.isComposing) return;
     const el = e.target;
-    if (el.dataset.field === 'course-name') { el.blur(); return; }
+    if (el.dataset.field === 'course-name' || el.dataset.field === 'term-name') { el.blur(); return; }
     const row = el.closest('[data-item]');
     if (!row || !el.dataset.field) return;
     e.preventDefault();
