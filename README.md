@@ -1,66 +1,156 @@
-# Grade Calculator
+<p align="center">
+  <img src="build/icon.png" width="96" height="96" alt="Grade Calculator icon">
+</p>
 
-Track your grades term by term: group courses under terms (like Fall 2026), set up each
-course's grade breakdown, enter your scores, and see your percentage, letter grade and GPA,
-what you need on the remaining work, and your GPA for each term and overall (weighted by
-credits).
+<h1 align="center">Grade Calculator</h1>
 
-The same app runs in two ways. Both use `index.html`, `styles.css` and `app.js`, so a change
-there shows up in both.
+<p align="center">
+  Track your grades term by term: see your percentage, letter grade and GPA for every course,<br>
+  what you need on the rest of the work, and your GPA for each term and overall.
+</p>
 
-## Browser version
+<p align="center">
+  <a href="https://github.com/doduoduoniaodo/Grade-Calculator/releases/latest"><b>Download for Windows and macOS</b></a>
+  &nbsp;·&nbsp;
+  <a href="#use-it-in-a-browser">Use it in a browser</a>
+</p>
 
-Double-click `index.html`. Nothing to install. Grades are saved in that browser.
+![A course in Grade Calculator: current grade, possible final range, what's needed on the remaining work, and the grade breakdown](docs/screenshots/course.png)
 
-## Desktop app (Windows and macOS)
+## Features
 
-The desktop app wraps the same page in [Electron](https://www.electronjs.org/).
-You need [Node.js](https://nodejs.org/) (LTS) to run or build it.
+- **Terms and courses.** Group courses under terms (Fall 2026, Winter 2027, …). Each term shows its own GPA and average, and you can collapse, reorder or rename terms and move courses between them.
+- **Grade breakdowns.** Give each course weighted categories (Homework 20%, Midterm 30%, Final 50%, …) and enter scores as points, like 18 out of 20, or as percentages.
+- **Percentage, letter and GPA together.** Every course shows its current percentage, letter grade and grade points side by side.
+- **"What do I need?"** Set a target and see the average you need on the remaining work, plus your lowest and highest possible final grade.
+- **Term and overall GPA,** weighted by each course's credits.
+- **Editable grading scale** for each course, starting from the scale below.
+- **Saved automatically,** with Export and Import for backups or moving to another computer.
+- **Private and offline.** No account, and nothing is sent anywhere.
+- **Light and dark mode,** following your system setting, and it works on narrow screens too.
 
+![A term overview: term GPA, average, credits and a table of its courses](docs/screenshots/term.png)
+
+## Download
+
+Get the latest version from the **[Releases page](https://github.com/doduoduoniaodo/Grade-Calculator/releases/latest)**:
+
+| System | File |
+| --- | --- |
+| Windows 10 or 11 | `Grade-Calculator-Setup-<version>.exe`, an installer that adds Start menu and desktop shortcuts |
+| macOS (Apple Silicon and Intel) | `Grade-Calculator-<version>-mac.dmg`. Open it and drag **Grade Calculator** into **Applications** |
+
+To update, install the new version over the old one. Your grades are kept.
+
+### Opening it the first time
+
+The app isn't code-signed, since that needs paid certificates from Microsoft and Apple. Your computer will warn you once:
+
+**Windows.** On the *"Windows protected your PC"* screen, click **More info → Run anyway**.
+
+**macOS.** You'll see *"Grade Calculator" Not Opened*. Click **Done** (not *Move to Trash*), then:
+
+1. Open **System Settings → Privacy & Security** and scroll down to **Security**.
+2. Next to *"Grade Calculator" was blocked to protect your Mac*, click **Open Anyway**, then confirm with your password or Touch ID.
+
+The **Open Anyway** button only appears for about an hour after you try to open the app. If it isn't there, quit System Settings (⌘Q), try opening the app again, then go back.
+
+Or use Terminal instead. This works on any macOS version:
+
+```sh
+xattr -dr com.apple.quarantine "/Applications/Grade Calculator.app"
 ```
-npm install          # once, downloads Electron and the build tools
-npm start            # run the desktop app without installing it
-npm run dist:win     # build the Windows installer  -> dist/Grade-Calculator-Setup-<version>.exe
-npm run dist:mac     # build the macOS app (on a Mac) -> dist/Grade-Calculator-<version>-mac.dmg
+
+## Use it in a browser
+
+You don't have to install anything. Download this repository (**Code → Download ZIP**) or clone it, then open `index.html` in any modern browser. Your grades are saved in that browser on that computer.
+
+## How to use it
+
+1. **Add a term.** Click **+ Term** and name it, for example *Fall 2026*.
+2. **Add its courses.** Click **+ Add course** under the term, name the course, and set its **Credits** (0.5 by default).
+3. **Set up the grade breakdown.** Click **+ Add category** for each part of the grade and enter its weight. A label shows whether the weights add up to 100%.
+4. **Enter your scores.** Click **+ Add assignment**, then fill in **Score** and **Out of**. To enter a percentage, leave *Out of* at 100. Press **Enter** to jump to the next row.
+5. **Leave the score blank** for work you haven't got back yet. It then counts as remaining work.
+6. **Set a target** under **What do I need?** to see the average you need on the remaining work.
+
+More tips:
+
+- Click a term's name to see its summary, or the arrow beside it to collapse it.
+- To move a course to another term, use the **Term** menu at the top of the course page.
+- For extra credit, enter a score with *Out of* set to 0. The points are added without raising the total.
+- To leave a course out of your GPA (for example, pass/fail), set its credits to 0.
+- Use **Export** to save a backup file, and **Import** to load it into the browser version, the desktop app or another computer.
+
+## How grades are calculated
+
+- **Category average:** points earned ÷ points possible, counting only assignments that have a score.
+- **Current grade:** the category averages weighted by their weights. Only categories with at least one score count, so it reflects the graded work so far.
+- **Where you could finish:** your final grade if you score 0% (lowest) or 100% (highest) on everything that's left.
+- **What do I need?:** the average you need on all remaining work to reach your target. Remaining work means blank scores plus categories with no assignments yet.
+- **Letter and GPA:** a grade at or above a letter's starting percentage gets that letter. Nothing is rounded first, so 89.6% is an A.
+- **Term and overall GPA:** the average of each course's grade points, weighted by credits. The average percentage is weighted the same way. Courses with no grades yet, or 0 credits, aren't counted.
+
+### Default grading scale
+
+| Letter | Percentage | Grade points |
+| --- | --- | --- |
+| A+ | 90–100% | 4.0 |
+| A | 85–89% | 4.0 |
+| A− | 80–84% | 3.7 |
+| B+ | 77–79% | 3.3 |
+| B | 73–76% | 3.0 |
+| B− | 70–72% | 2.7 |
+| C+ | 67–69% | 2.3 |
+| C | 63–66% | 2.0 |
+| C− | 60–62% | 1.7 |
+| D+ | 57–59% | 1.3 |
+| D | 53–56% | 1.0 |
+| D− | 50–52% | 0.7 |
+| F | 0–49% | 0.0 |
+
+You can change it for any course under **Grading scale** at the bottom of the course page.
+
+## Where your grades are saved
+
+Everything stays on your computer:
+
+| Version | Location |
+| --- | --- |
+| Browser | That browser's local storage |
+| Windows app | `%APPDATA%\Grade Calculator` |
+| macOS app | `~/Library/Application Support/Grade Calculator` |
+
+Each version keeps its own copy. Use **Export** and **Import** to move your data between them.
+
+## Development
+
+The app is plain HTML, CSS and JavaScript with no frameworks or build step. The desktop version wraps the same three files in [Electron](https://www.electronjs.org/), so any change shows up in both.
+
+You need [Node.js](https://nodejs.org/) (LTS) for the desktop app:
+
+```sh
+npm install        # once: downloads Electron and the build tools
+npm start          # run the desktop app
+npm run dist:win   # build the Windows installer -> dist/
+npm run dist:mac   # build the macOS .dmg -> dist/ (must run on a Mac)
 ```
-
-The macOS build has to be made on a Mac. If you don't have one, put this folder in a GitHub
-repository and run the **Build desktop apps** workflow from the Actions tab: it builds both
-the Windows installer and the macOS app and attaches them to the run as downloads.
-
-To change the version number shown in the installer, edit `version` in `package.json`.
-
-### First launch on an unsigned app
-
-The apps aren't code-signed (that needs paid certificates from Microsoft/Apple), so the
-operating system warns the first time:
-
-- **Windows:** on the "Windows protected your PC" screen, click **More info → Run anyway**.
-- **macOS:** open the `.dmg`, drag **Grade Calculator** into Applications, then right-click
-  the app and choose **Open**. On recent macOS versions you may instead need
-  **System Settings → Privacy & Security → Open Anyway**. If macOS says the app
-  "is damaged", run this once in Terminal:
-
-  ```
-  xattr -cr "/Applications/Grade Calculator.app"
-  ```
-
-### Where your grades are saved
-
-The desktop app keeps its own copy of your data, separate from any browser:
-
-- Windows: `%APPDATA%\Grade Calculator`
-- macOS: `~/Library/Application Support/Grade Calculator`
-
-Use **Export** and **Import** to move courses between the browser version, the desktop app,
-or another computer.
-
-## Files
 
 | Path | What it is |
 | --- | --- |
-| `index.html`, `styles.css`, `app.js` | The app itself (shared by both versions) |
+| `index.html`, `styles.css`, `app.js` | The app itself, shared by the browser and desktop versions |
 | `desktop/main.js` | Desktop window, menus and app lifecycle |
 | `build/` | App icons (`icon.ico` for Windows, `icon.icns` for macOS) |
-| `package.json` | Desktop scripts and installer settings |
-| `.github/workflows/build.yml` | Builds both desktop apps on GitHub |
+| `docs/screenshots/` | Images used in this README |
+| `package.json` | Version number, desktop scripts and installer settings |
+| `.github/workflows/build.yml` | Builds the Windows and macOS apps on GitHub |
+
+### Releasing a new version
+
+1. Commit your changes, then bump the version. This updates `package.json`, commits and tags in one step:
+   ```sh
+   npm version minor   # or: patch (1.1.0 -> 1.1.1), major (1.1.0 -> 2.0.0)
+   git push --follow-tags
+   ```
+2. Pushing the tag starts the **Build desktop apps** workflow (see the **Actions** tab). When it finishes, download both artifacts from the run and unzip them.
+3. On the **Releases** page, click **Draft a new release**, choose the new tag, attach the `.exe` and `.dmg`, and click **Publish release**.
