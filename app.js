@@ -39,7 +39,11 @@
   // ---------- Model ----------
   const defaultScale = () => DEFAULT_SCALE.map(([letter, min, points]) => ({ letter, min, points: points.toFixed(1) }));
   const newTerm = (name) => ({ id: uid(), name, collapsed: false });
-  const newCourse = (name, termId) => ({ id: uid(), termId, name, credits: 0.5, target: 85, scale: defaultScale(), categories: [] });
+  // A course's `scale` is null while it follows the app-wide default scale (state.settings.scale).
+  const newCourse = (name, termId) => ({ id: uid(), termId, name, credits: 0.5, target: 85, scale: null, categories: [] });
+  const cloneScale = (scale) => scale.map((s) => ({ letter: s.letter, min: s.min, points: s.points }));
+  const sameScale = (a, b) => a.length === b.length && a.every((s, i) => s.letter.trim() === b[i].letter.trim()
+    && num(s.min) === num(b[i].min) && num(s.points) === num(b[i].points));
   const newCategory = (name = '', weight = '') => ({ id: uid(), name, weight, equal: false, items: [] });
   const newItem = (name = '', earned = '', possible = 100) => ({ id: uid(), name, earned, possible });
 
@@ -69,6 +73,7 @@
 
   // Coerce anything loaded from storage or an imported file into a safe shape.
   function normalize(data) {
+    const settings = { scale: normalizeScale(data?.settings?.scale) };
     const terms = (Array.isArray(data?.terms) ? data.terms : [])
       .filter((t) => t && typeof t === 'object')
       .map((t) => ({ id: String(t.id || uid()), name: String(t.name ?? ''), collapsed: Boolean(t.collapsed) }));
@@ -79,7 +84,7 @@
       name: String(c.name ?? ''),
       credits: c.credits ?? 0.5,
       target: c.target ?? 85,
-      scale: normalizeScale(c.scale),
+      scale: Array.isArray(c.scale) && c.scale.length ? normalizeScale(c.scale) : null,
       categories: (Array.isArray(c.categories) ? c.categories : []).map((cat) => ({
         id: String(cat?.id || uid()),
         name: String(cat?.name ?? ''),
@@ -106,15 +111,22 @@
       c.termId = fallback.id;
     }
 
+    // Before the default scale could be customized, every course stored its own copy of it.
+    // Courses whose copy matches the default now simply follow the default.
+    if (!data?.settings) {
+      for (const c of courses) if (c.scale && sameScale(c.scale, settings.scale)) c.scale = null;
+    }
+
     // What's open: the saved selection, the course open in older versions, or the first course/term.
     const saved = data?.selection;
     let selection = null;
     if (saved?.type === 'course' && courses.some((c) => c.id === saved.id)) selection = { type: 'course', id: saved.id };
     else if (saved?.type === 'term' && terms.some((t) => t.id === saved.id)) selection = { type: 'term', id: saved.id };
+    else if (saved?.type === 'settings') selection = { type: 'settings' };
     else if (courses.some((c) => c.id === data?.activeId)) selection = { type: 'course', id: data.activeId };
     else if (courses[0]) selection = { type: 'course', id: courses[0].id };
     else if (terms[0]) selection = { type: 'term', id: terms[0].id };
-    return { terms, courses, selection };
+    return { terms, courses, selection, settings };
   }
 
   function load() {
@@ -122,7 +134,7 @@
       const raw = localStorage.getItem(STORAGE_KEY);
       if (raw) return normalize(JSON.parse(raw));
     } catch { /* storage unavailable or corrupt: start fresh */ }
-    return { terms: [], courses: [], selection: null };
+    return { terms: [], courses: [], selection: null, settings: { scale: defaultScale() } };
   }
 
   function save() {
@@ -150,11 +162,37 @@
   }
   const selectTerm = (id) => { state.selection = { type: 'term', id }; };
 
+  const onSettings = () => state.selection?.type === 'settings';
+  // The scale a course actually uses: its own, or the app-wide default.
+  const scaleOf = (course) => course.scale || state.settings.scale;
+
   // If the selected course/term no longer exists, fall back to the first term (or nothing).
   function ensureSelection() {
-    if (activeCourse() || activeTerm()) return;
+    if (activeCourse() || activeTerm() || onSettings()) return;
     state.selection = state.terms[0] ? { type: 'term', id: state.terms[0].id } : null;
   }
+
+  // ---------- Number fields ----------
+  // Allowed values for the number fields outside the grading scale. A value that breaks a rule is
+  // highlighted while typing and left out of every calculation (treated as blank) until it's fixed.
+  const FIELD_RULES = {
+    'item-earned': { label: 'Score', min: 0 },
+    'item-possible': { label: '“Out of”', min: 0 },
+    'cat-weight': { label: 'Weight', min: 0, max: 100, unit: '%' },
+    'course-credits': { label: 'Credits', min: 0 },
+    'course-target': { label: 'Target', min: 0, max: 100, unit: '%' },
+  };
+  function fieldError(field, value) {
+    const rule = FIELD_RULES[field];
+    if (!rule || value == null || String(value).trim() === '') return '';
+    const n = num(value);
+    if (n == null) return `${rule.label} must be a number.`;
+    if (n < rule.min) return `${rule.label} can't be negative.`;
+    if (rule.max != null && n > rule.max) return `${rule.label} can't be more than ${rule.max}${rule.unit || ''}.`;
+    return '';
+  }
+  // The value as a number, or null if it's blank or breaks its field's rule.
+  const checked = (field, value) => (fieldError(field, value) ? null : num(value));
 
   // ---------- Calculations ----------
   // A category's score as a function of x, the average on its not-yet-graded work:
@@ -169,8 +207,8 @@
   function categoryStats(cat) {
     let earned = 0, possible = 0, remaining = 0, graded = 0, pending = 0, ratioSum = 0, ratioCount = 0;
     for (const it of cat.items) {
-      const e = num(it.earned);
-      const p = num(it.possible);
+      const e = checked('item-earned', it.earned);
+      const p = checked('item-possible', it.possible);
       const hasMax = p != null && p > 0;
       if (e != null) {
         graded++;
@@ -207,7 +245,7 @@
   function courseStats(course) {
     const cats = course.categories.map((cat) => ({
       id: cat.id,
-      w: Math.max(0, num(cat.weight) ?? 0),
+      w: checked('cat-weight', cat.weight) ?? 0,
       ...categoryStats(cat),
     }));
 
@@ -220,7 +258,7 @@
       doneW += c.w * c.done;
     }
 
-    const target = num(course.target);
+    const target = checked('course-target', course.target);
     const has = totalW > 0;
     return {
       cats,
@@ -235,13 +273,62 @@
     };
   }
 
+  // A scale's usable rows as numbers, highest starting percentage first.
+  const parseScale = (scale) => scale
+    .map((s) => ({ letter: s.letter.trim(), min: num(s.min), points: num(s.points) }))
+    .filter((s) => s.letter && s.min != null)
+    .sort((a, b) => b.min - a.min);
+
+  // Checks a grading scale as listed, top letter first. Returns { ok, errors: [{ row, field, msg }] },
+  // where field is 'letter' | 'min' | 'points' (or null for the scale as a whole).
+  // Rules: every letter is named once; starting percentages are 0–100 and go strictly down the
+  // list, with the last letter starting at 0%; grade points are all given or all blank, never
+  // negative, and never go up further down the list (equal is fine, e.g. A+ and A both 4.0).
+  function validateScale(rows) {
+    const errors = [];
+    const add = (row, field, msg) => errors.push({ row, field, msg });
+    const has = (row, field) => errors.some((e) => e.row === row && e.field === field);
+    const blank = (v) => v == null || String(v).trim() === '';
+    const name = (i) => rows[i].letter.trim() || `Row ${i + 1}`;
+    if (!rows.length) add(null, null, 'Add at least one letter.');
+
+    const anyPoints = rows.some((r) => !blank(r.points));
+    const seen = new Set();
+    let above = null;      // { i, min } of the nearest row above with a usable percentage
+    let abovePts = null;   // { i, pts } likewise for grade points
+    rows.forEach((r, i) => {
+      const letter = r.letter.trim();
+      if (!letter) add(i, 'letter', `Row ${i + 1}: enter a letter.`);
+      else if (seen.has(letter.toLowerCase())) add(i, 'letter', `“${letter}” is listed more than once.`);
+      seen.add(letter.toLowerCase());
+
+      const min = num(r.min);
+      if (blank(r.min)) add(i, 'min', `${name(i)}: enter the percentage it starts at.`);
+      else if (min == null) add(i, 'min', `${name(i)}: the starting percentage must be a number.`);
+      else if (min < 0 || min > 100) add(i, 'min', `${name(i)}: the starting percentage must be between 0 and 100.`);
+      else if (above && min >= above.min) add(i, 'min', `${name(i)} must start below ${name(above.i)} (${fmtNum(above.min)}%).`);
+      else above = { i, min };
+
+      const pts = num(r.points);
+      if (blank(r.points)) {
+        if (anyPoints) add(i, 'points', `${name(i)}: enter its grade points (or leave grade points blank for every letter).`);
+      } else if (pts == null) add(i, 'points', `${name(i)}: grade points must be a number.`);
+      else if (pts < 0) add(i, 'points', `${name(i)}: grade points can't be negative.`);
+      else if (abovePts && pts > abovePts.pts) add(i, 'points', `${name(i)} can't be worth more grade points than ${name(abovePts.i)} (${fmtGpa(abovePts.pts)}).`);
+      else abovePts = { i, pts };
+    });
+
+    const last = rows.length - 1;
+    if (last >= 0 && !has(last, 'min') && num(rows[last].min) !== 0) {
+      add(last, 'min', `${name(last)} is the lowest letter, so it must start at 0%. Otherwise some marks wouldn't get a letter.`);
+    }
+    return { ok: errors.length === 0, errors };
+  }
+
   // Returns the matching scale row { letter, min, points }, or null.
   function gradeFor(course, frac) {
     if (frac == null) return null;
-    const scale = course.scale
-      .map((s) => ({ letter: s.letter.trim(), min: num(s.min), points: num(s.points) }))
-      .filter((s) => s.letter && s.min != null)
-      .sort((a, b) => b.min - a.min);
+    const scale = parseScale(scaleOf(course));
     const pct = frac * 100 + 1e-9;
     return scale.find((s) => pct >= s.min) ?? scale.at(-1) ?? null;
   }
@@ -255,7 +342,7 @@
   function gpaStats(courses) {
     let counted = 0, credits = 0, pctSum = 0, gpaCredits = 0, gpaSum = 0;
     for (const c of courses) {
-      const cr = num(c.credits);
+      const cr = checked('course-credits', c.credits);
       if (cr == null || cr <= 0) continue;
       const s = courseStats(c);
       if (s.current == null) continue;
@@ -283,7 +370,11 @@
 
   function neededMessage(s, course) {
     if (s.totalW <= 0) return { tone: '', html: 'Add categories with weights to see what you need.' };
-    if (s.target == null) return { tone: '', html: 'Enter a target grade.' };
+    if (s.target == null) {
+      return fieldError('course-target', course.target)
+        ? { tone: 'bad', html: 'Enter a target between <strong>0</strong> and <strong>100%</strong>.' }
+        : { tone: '', html: 'Enter a target grade.' };
+    }
     const withGrade = (frac) => {
       const label = gradeLabel(gradeFor(course, frac));
       return `<strong>${fmtPct(frac, 1)}</strong>${label ? ` (${esc(label)})` : ''}`;
@@ -357,7 +448,64 @@
   function renderMain() {
     const course = activeCourse();
     const term = activeTerm();
-    $('#main').innerHTML = course ? courseView(course) : term ? termView(term) : emptyView();
+    // An unsaved scale draft only lives on the page it was made on.
+    const pageScaleKey = onSettings() ? 'default' : course?.scale ? `course:${course.id}` : null;
+    if (scaleDraft && scaleDraft.key !== pageScaleKey) scaleDraft = null;
+    $('#main').innerHTML = course ? courseView(course)
+      : term ? termView(term)
+      : onSettings() ? settingsView()
+      : emptyView();
+    const settingsBtn = $('#settings-btn');
+    settingsBtn.classList.toggle('is-active', onSettings());
+    if (onSettings()) settingsBtn.setAttribute('aria-current', 'page');
+    else settingsBtn.removeAttribute('aria-current');
+  }
+
+  function settingsView() {
+    const total = state.courses.length;
+    const following = state.courses.filter((c) => !c.scale).length;
+    return `
+      <section class="course-head"><h1 class="page-title">Settings</h1></section>
+      <section class="card settings-section" aria-label="Default grading scale">
+        <h2>Default grading scale</h2>
+        <p class="hint">Turns a course's percentage into a letter grade and grade points. Every course uses this scale unless you give it its own under <b>Grading scale</b> at the bottom of the course page. Changes here apply right away.</p>
+        ${total ? `<p class="settings-usage">Used by ${following} of ${total} course${total === 1 ? '' : 's'}.</p>` : ''}
+        ${scaleEditor(editorRows('default'), 'default')}
+      </section>`;
+  }
+
+  // Editable scale table. `owner` is 'default' (the app-wide scale) or 'course' (the open course's own).
+  function scaleEditor(scale, owner) {
+    return `
+      <div class="scale-editor" data-scale-owner="${owner}">
+        <div class="scale-errors" data-out="scale-errors" aria-live="polite" hidden></div>
+        <div class="scale-grid">
+          <div class="scale-row scale-head" aria-hidden="true"><span>Letter</span><span>From (%)</span><span>Grade points</span><span></span></div>
+          ${scale.map((s, i) => `
+            <div class="scale-row" data-scale="${i}">
+              <input data-field="scale-letter" value="${esc(s.letter)}" placeholder="A" maxlength="6" aria-label="Letter grade" autocomplete="off">
+              <input type="number" data-field="scale-min" value="${esc(s.min)}" min="0" max="100" step="any" placeholder="0–100" inputmode="decimal" aria-label="Minimum percent">
+              <input type="number" data-field="scale-points" value="${esc(s.points)}" min="0" step="any" placeholder="—" inputmode="decimal" aria-label="Grade point value">
+              <button type="button" class="icon-btn" data-action="delete-scale" aria-label="Remove letter" title="Remove">${ICON_X}</button>
+            </div>`).join('')}
+        </div>
+        <div class="scale-actions">
+          <button type="button" class="btn small" data-action="add-scale">+ Add letter</button>
+          ${owner === 'default'
+            ? '<button type="button" class="btn small ghost" data-action="reset-scale">Reset to built-in scale</button>'
+            : '<button type="button" class="btn small ghost" data-action="reset-scale">Copy my default scale</button>'}
+        </div>
+      </div>`;
+  }
+
+  // Read-only view of a scale, sorted from the top letter down.
+  function scaleTable(scale) {
+    return `
+      <div class="scale-grid scale-readonly">
+        <div class="scale-row scale-head" aria-hidden="true"><span>Letter</span><span>From (%)</span><span>Grade points</span><span></span></div>
+        ${parseScale(scale).map((s) => `
+          <div class="scale-row"><span>${esc(s.letter)}</span><span>${fmtNum(s.min)}%</span><span>${s.points != null ? fmtGpa(s.points) : '—'}</span><span></span></div>`).join('')}
+      </div>`;
   }
 
   function emptyView() {
@@ -378,12 +526,12 @@
     const courses = coursesIn(term);
     const st = gpaStats(courses);
     const idx = state.terms.indexOf(term);
-    const totalCredits = courses.reduce((sum, c) => sum + Math.max(0, num(c.credits) ?? 0), 0);
+    const totalCredits = courses.reduce((sum, c) => sum + (checked('course-credits', c.credits) ?? 0), 0);
     const credits = (n) => `${fmtNum(n)} credit${n === 1 ? '' : 's'}`;
     const rows = courses.map((c) => {
       const s = courseStats(c);
       const g = gradeFor(c, s.current);
-      const cr = num(c.credits) ?? 0;
+      const cr = checked('course-credits', c.credits) ?? 0;
       const summary = s.current == null ? 'No grades yet' : [fmtPct(s.current, 1), gradeLabel(g)].filter(Boolean).join(' · ');
       return `
         <button type="button" class="term-row" data-action="select-course" data-id="${esc(c.id)}">
@@ -491,7 +639,7 @@
           <div class="eyebrow">What do I need?</div>
           <label class="target-input">
             Target
-            <input type="number" data-field="course-target" value="${esc(course.target)}" min="0" step="any" inputmode="decimal" aria-label="Target grade percent">
+            <input type="number" data-field="course-target" value="${esc(course.target)}" min="0" max="100" step="any" inputmode="decimal" aria-label="Target grade percent">
             %
             <span class="muted" data-out="target-grade"></span>
           </label>
@@ -516,20 +664,17 @@
       <details class="card scale"${scaleOpen ? ' open' : ''}>
         <summary>Grading scale <span class="scale-preview" data-out="scale-preview"></span></summary>
         <div class="scale-body">
-          <div class="scale-grid">
-            <div class="scale-row scale-head" aria-hidden="true"><span>Letter</span><span>From (%)</span><span>Grade points</span><span></span></div>
-            ${course.scale.map((s, i) => `
-              <div class="scale-row" data-scale="${i}">
-                <input data-field="scale-letter" value="${esc(s.letter)}" placeholder="A" aria-label="Letter grade" autocomplete="off">
-                <input type="number" data-field="scale-min" value="${esc(s.min)}" step="any" inputmode="decimal" aria-label="Minimum percent">
-                <input type="number" data-field="scale-points" value="${esc(s.points)}" min="0" step="any" placeholder="—" inputmode="decimal" aria-label="Grade point value">
-                <button type="button" class="icon-btn" data-action="delete-scale" aria-label="Remove letter" title="Remove">${ICON_X}</button>
-              </div>`).join('')}
-          </div>
-          <div class="scale-actions">
-            <button type="button" class="btn small" data-action="add-scale">+ Add letter</button>
-            <button type="button" class="btn small ghost" data-action="reset-scale">Reset to default</button>
-          </div>
+          <label class="equal-toggle scale-mode">
+            <input type="checkbox" data-field="course-custom-scale"${course.scale ? ' checked' : ''}>
+            Use a custom scale for this course
+          </label>
+          ${course.scale
+            ? scaleEditor(editorRows('course'), 'course')
+            : `<p class="hint">This course uses your default grading scale.</p>
+              ${scaleTable(state.settings.scale)}
+              <div class="scale-actions">
+                <button type="button" class="btn small" data-action="open-settings">Edit default scale</button>
+              </div>`}
         </div>
       </details>`;
   }
@@ -541,7 +686,7 @@
           <input class="cat-name" data-field="cat-name" value="${esc(cat.name)}" placeholder="Category name (e.g. Homework)" aria-label="Category name" autocomplete="off">
           <label class="weight-field">
             Weight
-            <input type="number" data-field="cat-weight" value="${esc(cat.weight)}" min="0" step="any" placeholder="0" inputmode="decimal" aria-label="Category weight percent">
+            <input type="number" data-field="cat-weight" value="${esc(cat.weight)}" min="0" max="100" step="any" placeholder="0" inputmode="decimal" aria-label="Category weight percent">
             %
           </label>
           <div class="cat-score"><strong data-out="cat-pct">—</strong><small>average</small></div>
@@ -566,7 +711,7 @@
     return `
       <div class="item-row" data-item="${esc(it.id)}">
         <input data-field="item-name" value="${esc(it.name)}" placeholder="Assignment name" aria-label="Assignment name" autocomplete="off">
-        <input type="number" data-field="item-earned" value="${esc(it.earned)}" placeholder="Score" step="any" inputmode="decimal" aria-label="Score earned">
+        <input type="number" data-field="item-earned" value="${esc(it.earned)}" placeholder="Score" min="0" step="any" inputmode="decimal" aria-label="Score earned">
         <input type="number" data-field="item-possible" value="${esc(it.possible)}" placeholder="Out of" min="0" step="any" inputmode="decimal" aria-label="Points possible">
         <span class="item-pct" data-out="item-pct">—</span>
         <button type="button" class="icon-btn" data-action="delete-item" aria-label="Delete assignment" title="Delete assignment">${ICON_X}</button>
@@ -589,6 +734,9 @@
   // Update every computed value in place.
   function refresh() {
     refreshOverall();
+    refreshScaleEditors();
+    refreshFieldChecks();
+    updateFieldMsg();
     for (const el of $$('#course-list .term')) {
       const t = state.terms.find((x) => x.id === el.dataset.term);
       if (!t) continue;
@@ -684,8 +832,8 @@
       for (const it of cat.items) {
         const row = $(sel('data-item', it.id), main);
         if (!row) continue;
-        const e = num(it.earned);
-        const p = num(it.possible);
+        const e = checked('item-earned', it.earned);
+        const p = checked('item-possible', it.possible);
         let text = '—';
         let tone = '';
         let title = '';
@@ -709,13 +857,81 @@
     }
 
     // Scale preview
-    set('scale-preview', course.scale
-      .filter((x) => x.letter.trim() && num(x.min) != null)
-      .map((x) => {
-        const pts = num(x.points);
-        return `${x.letter.trim()} ≥ ${fmtNum(num(x.min))}%${pts != null ? ` (${fmtGpa(pts)})` : ''}`;
-      })
-      .join(' · '));
+    set('scale-preview', [
+      ...(validateScale(scaleOf(course)).ok ? [] : ['⚠ Needs fixing']),
+      course.scale ? 'Custom' : 'Default',
+      ...parseScale(scaleOf(course)).map((x) => `${x.letter} ≥ ${fmtNum(x.min)}%${x.points != null ? ` (${fmtGpa(x.points)})` : ''}`),
+    ].join(' · '));
+  }
+
+  // ---------- Showing validation problems ----------
+  // Marks a field as invalid (red) or questionable (amber) and remembers the message for the
+  // floating note under the focused field.
+  function setFieldState(el, error, warning = '') {
+    const msg = error || warning;
+    el.classList.toggle('is-invalid', Boolean(error));
+    el.classList.toggle('is-warning', !error && Boolean(warning));
+    if (error) el.setAttribute('aria-invalid', 'true');
+    else el.removeAttribute('aria-invalid');
+    el.dataset.msg = msg;
+    el.title = msg;
+  }
+
+  function refreshFieldChecks() {
+    for (const el of $$('#main input[data-field]')) {
+      const field = el.dataset.field;
+      const rule = FIELD_RULES[field];
+      if (!rule) continue;
+      const error = el.validity?.badInput ? `${rule.label} must be a number.` : fieldError(field, el.value);
+      let warning = '';
+      if (!error && field === 'item-earned') {
+        const e = num(el.value);
+        const p = checked('item-possible', el.closest('[data-item]')?.querySelector('[data-field="item-possible"]')?.value);
+        if (e != null && p != null && p > 0 && e > p) warning = 'Higher than “Out of”. Fine for bonus marks; otherwise check for a typo.';
+      }
+      setFieldState(el, error, warning);
+    }
+  }
+
+  function refreshScaleEditors() {
+    for (const editor of $$('#main .scale-editor')) {
+      const owner = editor.dataset.scaleOwner;
+      const { ok, errors } = validateScale(editorRows(owner) || []);
+      for (const input of $$('[data-scale] input', editor)) setFieldState(input, '');
+      for (const err of errors) {
+        if (err.row == null) continue;
+        const input = $(`[data-scale="${err.row}"] [data-field="scale-${err.field}"]`, editor);
+        if (input && !input.dataset.msg) setFieldState(input, err.msg); // first problem per field
+      }
+      const box = $('[data-out="scale-errors"]', editor);
+      box.hidden = ok;
+      if (!ok) {
+        const lead = hasDraft(owner)
+          ? '<strong>Not saved yet.</strong> Fix the problems below and your changes save automatically. Until then, grades use the scale as it was before.'
+          : '<strong>This scale has problems.</strong> Fix them so letter grades and GPA come out right.';
+        box.innerHTML = `<p>${lead}</p><ul>${errors.map((e) => `<li>${esc(e.msg)}</li>`).join('')}</ul>`;
+      }
+    }
+  }
+
+  // One floating note, shown under whichever field has focus and has a problem.
+  const fieldMsg = document.createElement('div');
+  fieldMsg.className = 'field-msg';
+  fieldMsg.setAttribute('aria-live', 'polite');
+  fieldMsg.hidden = true;
+  document.body.appendChild(fieldMsg);
+
+  function updateFieldMsg() {
+    const el = document.activeElement;
+    const msg = el?.closest?.('#main') ? el.dataset?.msg : '';
+    if (!msg) { fieldMsg.hidden = true; return; }
+    fieldMsg.textContent = msg;
+    fieldMsg.dataset.tone = el.classList.contains('is-invalid') ? 'error' : 'warning';
+    fieldMsg.hidden = false;
+    const r = el.getBoundingClientRect();
+    const maxLeft = document.documentElement.clientWidth - fieldMsg.offsetWidth - 8;
+    fieldMsg.style.left = `${Math.max(8, Math.min(r.left, maxLeft)) + window.scrollX}px`;
+    fieldMsg.style.top = `${r.bottom + window.scrollY + 6}px`;
   }
 
   function focusField(selector, select = false) {
@@ -752,6 +968,58 @@
   const confirmDialog = (message, confirmLabel) => showDialog({ message, confirmLabel, danger: true });
   const alertDialog = (message) => showDialog({ message, alertOnly: true });
 
+  // ---------- Grading scales ----------
+  // A scale editor belongs to the app-wide default ('default') or the open course's own ('course').
+  // Edits go into a draft that's saved only while it passes validateScale(), so grades never use a
+  // broken scale. An unfinished draft is dropped when you leave the page.
+  let scaleDraft = null; // { key, rows }
+  const scaleOwner = (el) => el.closest('[data-scale-owner]')?.dataset.scaleOwner || null;
+  const draftKey = (owner) => (owner === 'default' ? 'default' : `course:${activeCourse()?.id}`);
+  const savedScale = (owner) => (owner === 'default' ? state.settings.scale : activeCourse()?.scale || null);
+  const hasDraft = (owner) => scaleDraft?.key === draftKey(owner);
+
+  // The rows an editor shows: the unsaved draft if there is one, else the saved scale.
+  const editorRows = (owner) => (hasDraft(owner) ? scaleDraft.rows : savedScale(owner));
+
+  // The draft to edit, started from the saved scale if needed.
+  function draftRows(owner) {
+    if (!hasDraft(owner)) {
+      const saved = savedScale(owner);
+      if (!saved) return null;
+      scaleDraft = { key: draftKey(owner), rows: cloneScale(saved) };
+    }
+    return scaleDraft.rows;
+  }
+
+  // Save the draft if it's valid.
+  function applyDraft(owner) {
+    if (!hasDraft(owner) || !validateScale(scaleDraft.rows).ok) return;
+    const rows = cloneScale(scaleDraft.rows);
+    if (owner === 'default') state.settings.scale = rows;
+    else if (activeCourse()) activeCourse().scale = rows;
+    scaleDraft = null;
+    save();
+  }
+
+  // Give a course its own scale (starting from a copy of the default), or put it back on the default.
+  async function setCustomScale(course, custom) {
+    if (custom) {
+      course.scale = cloneScale(state.settings.scale);
+      scaleDraft = null;
+    } else if (course.scale) {
+      const changed = hasDraft('course') || !sameScale(course.scale, state.settings.scale);
+      if (changed && !(await confirmDialog(`Switch “${courseName(course)}” back to your default grading scale? Its custom scale will be removed.`, 'Use default scale'))) {
+        renderMain(); // put the checkbox back
+        refresh();
+        return;
+      }
+      course.scale = null;
+      scaleDraft = null;
+    }
+    scaleOpen = true;
+    commit();
+  }
+
   // ---------- Import / export ----------
   function exportData() {
     const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
@@ -779,7 +1047,10 @@
         if (termIds.has(t.id)) { const id = uid(); renamed.set(t.id, id); t.id = id; }
         state.terms.push(t);
       }
+      // Imported courses that followed the file's default scale keep that scale if it differs from yours.
+      const sameDefault = sameScale(data.settings.scale, state.settings.scale);
       for (const c of data.courses) {
+        if (!c.scale && !sameDefault) c.scale = cloneScale(data.settings.scale);
         if (renamed.has(c.termId)) c.termId = renamed.get(c.termId);
         if (courseIds.has(c.id)) c.id = uid();
         state.courses.push(c);
@@ -918,24 +1189,44 @@
         cat.items = cat.items.filter((it) => it.id !== itemEl.dataset.item);
         commit();
         break;
-      case 'add-scale':
-        if (!course) break;
-        course.scale.push({ letter: '', min: '', points: '' });
+      case 'open-settings':
+        state.selection = { type: 'settings' };
         commit();
-        focusField(`[data-scale="${course.scale.length - 1}"] [data-field="scale-letter"]`);
+        window.scrollTo({ top: 0 });
         break;
+      case 'add-scale': {
+        const owner = scaleOwner(btn);
+        const rows = draftRows(owner);
+        if (!rows) break;
+        rows.push({ letter: '', min: '', points: '' });
+        applyDraft(owner); // a blank row isn't valid yet, so this stays an unsaved draft
+        commit();
+        focusField(`[data-scale-owner="${owner}"] [data-scale="${rows.length - 1}"] [data-field="scale-letter"]`);
+        break;
+      }
       case 'delete-scale': {
+        const owner = scaleOwner(btn);
+        const rows = draftRows(owner);
         const row = btn.closest('[data-scale]');
-        if (!course || !row) break;
-        course.scale.splice(Number(row.dataset.scale), 1);
+        if (!rows || !row) break;
+        rows.splice(Number(row.dataset.scale), 1);
+        applyDraft(owner);
         commit();
         break;
       }
-      case 'reset-scale':
-        if (!course) break;
-        course.scale = defaultScale();
+      case 'reset-scale': {
+        const owner = scaleOwner(btn);
+        if (owner === 'default') {
+          if ((hasDraft(owner) || !sameScale(state.settings.scale, defaultScale()))
+            && !(await confirmDialog('Reset your default grading scale to the built-in one? Your changes to it will be lost.', 'Reset scale'))) break;
+          state.settings.scale = defaultScale();
+        } else if (course) {
+          course.scale = cloneScale(state.settings.scale);
+        }
+        scaleDraft = null;
         commit();
         break;
+      }
       case 'export':
         exportData();
         break;
@@ -961,8 +1252,25 @@
       return;
     }
 
+    // Grading scale rows, in either the default scale (Settings) or a course's own scale.
+    if (field.startsWith('scale-')) {
+      const owner = scaleOwner(el);
+      const key = { 'scale-letter': 'letter', 'scale-min': 'min', 'scale-points': 'points' }[field];
+      const row = key && draftRows(owner)?.[Number(el.closest('[data-scale]')?.dataset.scale)];
+      if (!row) return;
+      row[key] = el.value;
+      applyDraft(owner); // saved only once the whole scale is valid
+      refresh();
+      return;
+    }
+
     const course = activeCourse();
     if (!course) return;
+
+    if (field === 'course-custom-scale') {
+      setCustomScale(course, el.checked);
+      return;
+    }
 
     if (field === 'course-term') {
       const term = state.terms.find((t) => t.id === el.value);
@@ -977,8 +1285,6 @@
     const cat = catEl ? course.categories.find((c) => c.id === catEl.dataset.cat) : null;
     const itemEl = el.closest('[data-item]');
     const item = cat && itemEl ? cat.items.find((it) => it.id === itemEl.dataset.item) : null;
-    const scaleEl = el.closest('[data-scale]');
-    const scale = scaleEl ? course.scale[Number(scaleEl.dataset.scale)] : null;
     const v = el.value;
 
     switch (field) {
@@ -991,9 +1297,6 @@
       case 'item-name': if (item) item.name = v; break;
       case 'item-earned': if (item) item.earned = v; break;
       case 'item-possible': if (item) item.possible = v; break;
-      case 'scale-letter': if (scale) scale.letter = v; break;
-      case 'scale-min': if (scale) scale.min = v; break;
-      case 'scale-points': if (scale) scale.points = v; break;
       default: return;
     }
     save();
@@ -1015,6 +1318,11 @@
       row.closest('[data-cat]').querySelector('[data-action="add-item"]').click();
     }
   });
+
+  // Move the floating problem note along with focus.
+  document.addEventListener('focusin', updateFieldMsg);
+  document.addEventListener('focusout', () => requestAnimationFrame(updateFieldMsg));
+  window.addEventListener('resize', updateFieldMsg);
 
   // <details> "toggle" doesn't bubble, so listen in the capture phase.
   main.addEventListener('toggle', (e) => {

@@ -75,7 +75,10 @@ button { cursor: pointer; }
   background: var(--surface);
   border-bottom: 1px solid var(--border);
 }
-.brand { display: flex; align-items: center; gap: 10px; font-weight: 650; font-size: 16px; }
+.brand { display: flex; align-items: center; gap: 10px; font-weight: 650; font-size: 16px; white-space: nowrap; }
+@media (max-width: 440px) {
+  .brand-name { display: none; } /* not enough room beside Settings / Export / Import */
+}
 .logo {
   display: inline-grid; place-items: center;
   width: 30px; height: 30px; border-radius: 8px;
@@ -99,6 +102,7 @@ button { cursor: pointer; }
 .btn.primary:hover { background: var(--accent-hover); border-color: var(--accent-hover); }
 .btn.ghost { background: transparent; border-color: transparent; }
 .btn.ghost:hover { background: var(--surface-2); }
+.btn.ghost.is-active { background: var(--accent-soft); color: var(--accent); }
 .btn.danger { color: var(--bad); }
 .btn.danger:hover { background: var(--bad-soft); }
 .btn:disabled { opacity: .4; cursor: default; pointer-events: none; }
@@ -129,6 +133,24 @@ input[type="number"] { text-align: right; font-variant-numeric: tabular-nums; -m
 input[type="number"]::-webkit-outer-spin-button,
 input[type="number"]::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
 input::placeholder { color: var(--muted); opacity: .7; }
+
+/* Validation */
+input.is-invalid,
+input.is-invalid:focus { border-color: var(--bad) !important; background: var(--bad-soft); }
+input.is-invalid:focus { box-shadow: 0 0 0 3px color-mix(in srgb, var(--bad) 25%, transparent); }
+input.is-warning,
+input.is-warning:focus { border-color: var(--warn) !important; }
+input.is-warning:focus { box-shadow: 0 0 0 3px color-mix(in srgb, var(--warn) 25%, transparent); }
+.field-msg {
+  position: absolute; z-index: 20;
+  max-width: 300px; padding: 6px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--bad); color: var(--on-accent);
+  font-size: 12.5px; font-weight: 550; line-height: 1.35;
+  box-shadow: 0 4px 14px rgb(0 0 0 / 0.18);
+  pointer-events: none;
+}
+.field-msg[data-tone="warning"] { background: var(--warn); }
 
 /* ---------- Layout ---------- */
 .layout { display: grid; grid-template-columns: 256px minmax(0, 1fr); min-height: calc(100vh - 56px); }
@@ -377,6 +399,33 @@ button.term-row:hover { background: var(--surface-2); }
 .scale-head { font-size: 12px; font-weight: 600; color: var(--muted); }
 .scale-head span:nth-child(2), .scale-head span:nth-child(3) { text-align: right; padding-right: 2px; }
 .scale-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+.scale-mode { margin-bottom: 14px; }
+.scale-errors {
+  max-width: 520px; margin: 0 0 14px; padding: 10px 14px;
+  border-radius: var(--radius-sm);
+  background: var(--bad-soft); color: var(--text);
+  font-size: 13px;
+}
+.scale-errors p { margin: 0; }
+.scale-errors strong { color: var(--bad); }
+.scale-errors ul { margin: 6px 0 0; padding-left: 18px; }
+.scale-errors li + li { margin-top: 2px; }
+.scale-readonly { gap: 0; }
+.scale-readonly .scale-row:not(.scale-head) {
+  min-height: 34px; border-bottom: 1px solid var(--border);
+  font-variant-numeric: tabular-nums;
+}
+.scale-readonly .scale-head { padding-bottom: 6px; }
+.scale-readonly .scale-row > span:first-child { padding-left: 10px; font-weight: 600; }
+.scale-readonly .scale-row > span:nth-child(2),
+.scale-readonly .scale-row > span:nth-child(3) { text-align: right; padding-right: 12px; }
+
+/* ---------- Settings ---------- */
+.page-title { margin: 0; font-size: 26px; font-weight: 700; letter-spacing: -0.01em; }
+.settings-section { padding: 20px; }
+.settings-section h2 { margin: 0 0 6px; font-size: 18px; }
+.settings-section .hint { max-width: 640px; }
+.settings-usage { margin: -8px 0 16px; font-size: 13px; color: var(--muted); }
 
 /* ---------- Dialog ---------- */
 .modal {
@@ -421,6 +470,7 @@ button.term-row:hover { background: var(--surface-2); }
 
   main { padding: 20px 16px 48px; }
   .course-title { flex-basis: 100%; font-size: 22px; }
+  .page-title { font-size: 22px; }
   .page-actions { flex-basis: 100%; margin-left: 0; }
   .page-actions .danger { margin-left: auto; }
 

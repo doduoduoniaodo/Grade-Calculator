@@ -24,7 +24,7 @@
 - **Percentage, letter and GPA together.** Every course shows its current percentage, letter grade and grade points side by side.
 - **"What do I need?"** Set a target and see the average you need on the remaining work, plus your lowest and highest possible final grade.
 - **Term and overall GPA,** weighted by each course's credits.
-- **Editable grading scale** for each course, starting from the scale below.
+- **Customizable grading scale.** It starts with the scale below. Change the default for all your courses in **Settings**, or give any course its own.
 - **Saved automatically,** with Export and Import for backups or moving to another computer.
 - **Private and offline.** No account, and nothing is sent anywhere.
 - **Light and dark mode,** following your system setting, and it works on narrow screens too.
@@ -112,7 +112,18 @@ More tips:
 | D− | 50–52% | 0.7 |
 | F | 0–49% | 0.0 |
 
-You can change it for any course under **Grading scale** at the bottom of the course page.
+If your school uses a different scale, you can change it in two places:
+
+- **For all your courses:** open **Settings** (top right) and edit the **Default grading scale**. Every course that uses the default updates right away. **Reset to built-in scale** brings back the scale above.
+- **For one course:** open **Grading scale** at the bottom of the course page and tick **Use a custom scale for this course**. Untick it to switch back to your default.
+
+The app checks a scale as you edit it, and only saves it once it makes sense. Until then, grades keep using the scale as it was, and any problems are highlighted and listed. A scale makes sense when:
+
+- every letter has a name and is listed only once;
+- each letter starts at a lower percentage than the letter above it, and the last letter starts at 0%;
+- grade points never go up as you go down the list (equal is fine, like A+ and A both at 4.0), aren't negative, and are filled in for every letter or left blank for all.
+
+Other number fields are checked too: scores, "Out of" values and credits can't be negative, and weights and targets must be between 0 and 100%. A value that breaks these rules turns red and is ignored in calculations until it's fixed.
 
 ## Where your grades are saved
 
