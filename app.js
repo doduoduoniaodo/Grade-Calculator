@@ -44,7 +44,8 @@
   const cloneScale = (scale) => scale.map((s) => ({ letter: s.letter, min: s.min, points: s.points }));
   const sameScale = (a, b) => a.length === b.length && a.every((s, i) => s.letter.trim() === b[i].letter.trim()
     && num(s.min) === num(b[i].min) && num(s.points) === num(b[i].points));
-  const newCategory = (name = '', weight = '') => ({ id: uid(), name, weight, equal: false, items: [] });
+  // `best`: count only this many of the category's best scores ('' = all of them).
+  const newCategory = (name = '', weight = '') => ({ id: uid(), name, weight, equal: false, best: '', items: [] });
   const newItem = (name = '', earned = '', possible = 100) => ({ id: uid(), name, earned, possible });
 
   function exampleCourse(termId) {
@@ -90,6 +91,7 @@
         name: String(cat?.name ?? ''),
         weight: cat?.weight ?? '',
         equal: Boolean(cat?.equal),
+        best: cat?.best ?? '',
         items: (Array.isArray(cat?.items) ? cat.items : []).map((it) => ({
           id: String(it?.id || uid()),
           name: String(it?.name ?? ''),
@@ -181,13 +183,15 @@
     'cat-weight': { label: 'Weight', min: 0, max: 100, unit: '%' },
     'course-credits': { label: 'Credits', min: 0 },
     'course-target': { label: 'Target', min: 0, max: 100, unit: '%' },
+    'cat-best': { label: '“Count best”', min: 1, whole: true },
   };
   function fieldError(field, value) {
     const rule = FIELD_RULES[field];
     if (!rule || value == null || String(value).trim() === '') return '';
     const n = num(value);
     if (n == null) return `${rule.label} must be a number.`;
-    if (n < rule.min) return `${rule.label} can't be negative.`;
+    if (rule.whole && !Number.isInteger(n)) return `${rule.label} must be a whole number.`;
+    if (n < rule.min) return rule.min === 0 ? `${rule.label} can't be negative.` : `${rule.label} must be at least ${rule.min}.`;
     if (rule.max != null && n > rule.max) return `${rule.label} can't be more than ${rule.max}${rule.unit || ''}.`;
     return '';
   }
@@ -195,53 +199,80 @@
   const checked = (field, value) => (fieldError(field, value) ? null : num(value));
 
   // ---------- Calculations ----------
-  // A category's score as a function of x, the average on its not-yet-graded work:
-  //   score(x) = f0 + slope·x      and `done` is the share of it already graded.
+  // How a category is scored:
+  //   By points (default): total earned ÷ total possible, so each assignment counts in proportion
+  //     to its "Out of". A score with no "Out of" (or 0) is extra credit: it adds to earned points
+  //     only, and is never dropped.
+  //   Equally (cat.equal): the plain average of each assignment's percentage. Scores without an
+  //     "Out of" can't count here.
+  //   Best N (cat.best): only the N highest percentages count; the rest are dropped.
   //
-  // By points (default): average = total earned / total possible over graded items, so each
-  //   assignment counts in proportion to its "out of". A score with no "out of" (or 0) is extra
-  //   credit: it adds to earned points only.
-  // Equally (cat.equal): average = mean of each graded assignment's percentage, so every
-  //   assignment with an "out of" counts the same. Scores without an "out of" can't count here.
-  // A category with nothing to count yet is entirely remaining work.
+  // Besides the current average (graded work only), each category gives valueAt(x): its final
+  // score if every assignment not graded yet scores x (0.5 = 50%). A category with nothing to
+  // count yet is entirely remaining work, so its final score is just x.
   function categoryStats(cat) {
-    let earned = 0, possible = 0, remaining = 0, graded = 0, pending = 0, ratioSum = 0, ratioCount = 0;
+    const equal = Boolean(cat.equal);
+    const graded = [];  // { id, e, p, r } with r = e / p
+    const pending = []; // { p } for assignments with an "Out of" but no score yet
+    let bonus = 0;
+    let scored = 0;     // assignments with a score, extra credit included
     for (const it of cat.items) {
       const e = checked('item-earned', it.earned);
       const p = checked('item-possible', it.possible);
       const hasMax = p != null && p > 0;
       if (e != null) {
-        graded++;
-        earned += e;
-        if (hasMax) { possible += p; ratioSum += e / p; ratioCount++; }
+        scored++;
+        if (hasMax) graded.push({ id: it.id, e, p, r: e / p });
+        else if (!equal) bonus += e;
       } else if (hasMax) {
-        remaining += p;
-        pending++;
+        pending.push({ p });
       }
     }
-    const base = { graded, count: cat.items.length, equal: Boolean(cat.equal) };
-    if (cat.equal) {
-      const n = ratioCount + pending; // assignments that count
-      return {
-        ...base, n, graded: ratioCount, count: n,
-        pct: ratioCount ? ratioSum / ratioCount : null,
-        f0: n ? ratioSum / n : 0,
-        slope: n ? pending / n : 1,
-        done: n ? ratioCount / n : 0,
-      };
-    }
-    const total = possible + remaining;
+
+    const pool = graded.length + pending.length;  // assignments that can count
+    const best = checked('cat-best', cat.best);   // null = all of them
+    const keep = best != null ? Math.min(best, pool) : pool;
+
+    const score = (list) => {
+      if (equal) return list.length ? list.reduce((sum, x) => sum + x.r, 0) / list.length : null;
+      const possible = list.reduce((sum, x) => sum + x.p, 0);
+      return possible > 0 ? (list.reduce((sum, x) => sum + x.e, 0) + bonus) / possible : null;
+    };
+    const top = (list, n) => [...list].sort((a, b) => b.r - a.r).slice(0, n);
+
+    // Now: graded work only. Once more than `keep` are graded, the lowest ones are dropped.
+    const kept = top(graded, keep);
+    const keptIds = new Set(kept.map((x) => x.id));
+    const dropped = new Set(graded.filter((x) => !keptIds.has(x.id)).map((x) => x.id));
+
     return {
-      ...base,
-      pct: possible > 0 ? earned / possible : null,
-      f0: total > 0 ? earned / total : 0,
-      slope: total > 0 ? remaining / total : 1,
-      done: total > 0 ? possible / total : 0,
+      equal, best, keep, pool, dropped,
+      graded: equal ? graded.length : scored,
+      count: equal ? pool : cat.items.length,
+      pct: score(kept),
+      valueAt: (x) => (pool
+        ? score(top(graded.concat(pending.map((q) => ({ e: x * q.p, p: q.p, r: x }))), keep))
+        : x),
     };
   }
 
-  // The final grade is linear in x, the average score on all not-yet-graded work:
-  //   final(x) = (A + B·x) / totalWeight
+  // Smallest x with f(x) ≥ t, for an f that never goes down as x goes up: 0 if t is already
+  // reached at x = 0, Infinity if even x = 16 (1600%) falls short.
+  function solveFor(f, t) {
+    if (f(0) >= t) return 0;
+    let hi = 1;
+    while (f(hi) < t && hi < 16) hi *= 2;
+    if (f(hi) < t) return Infinity;
+    let lo = 0;
+    for (let i = 0; i < 60; i++) {
+      const mid = (lo + hi) / 2;
+      if (f(mid) >= t) hi = mid; else lo = mid;
+    }
+    return hi;
+  }
+
+  // A course's grade now and where it could end up. finalAt(x) is the final grade if every
+  // assignment not graded yet scores x; "What do I need?" finds the x that reaches the target.
   function courseStats(course) {
     const cats = course.categories.map((cat) => ({
       id: cat.id,
@@ -250,25 +281,27 @@
     }));
 
     const totalW = cats.reduce((sum, c) => sum + c.w, 0);
-    let gradedW = 0, gradedSum = 0, A = 0, B = 0, doneW = 0;
+    let gradedW = 0, gradedSum = 0;
     for (const c of cats) {
       if (c.pct != null && c.w > 0) { gradedW += c.w; gradedSum += c.w * c.pct; }
-      A += c.w * c.f0;
-      B += c.w * c.slope;
-      doneW += c.w * c.done;
     }
 
     const target = checked('course-target', course.target);
     const has = totalW > 0;
+    const finalAt = (x) => cats.reduce((sum, c) => sum + c.w * c.valueAt(x), 0) / totalW;
+    const min = has ? finalAt(0) : null;
+    const max = has ? finalAt(1) : null;
+    // The most the remaining work can still move the grade.
+    const remainingShare = has ? Math.max(0, max - min) : 0;
     return {
       cats,
       totalW,
       current: gradedW > 0 ? gradedSum / gradedW : null,
-      min: has ? A / totalW : null,
-      max: has ? (A + B) / totalW : null,
-      gradedShare: has ? doneW / totalW : 0,
-      remainingShare: has ? B / totalW : 0,
-      needed: has && B > 1e-9 && target != null ? ((target / 100) * totalW - A) / B : null,
+      min,
+      max,
+      gradedShare: has ? 1 - remainingShare : 0,
+      remainingShare,
+      needed: has && remainingShare > 1e-9 && target != null ? solveFor(finalAt, target / 100) : null,
       target,
     };
   }
@@ -393,7 +426,7 @@
     if (s.needed > 1) {
       return {
         tone: 'bad',
-        html: `You'd need <strong>${fmtPct(s.needed, 1)}</strong> on ${rest} — not reachable without extra credit. Best possible: ${withGrade(s.max)}.`,
+        html: `You'd need ${Number.isFinite(s.needed) ? `<strong>${fmtPct(s.needed, 1)}</strong>` : 'far more than <strong>100%</strong>'} on ${rest} — not reachable without extra credit. Best possible: ${withGrade(s.max)}.`,
       };
     }
     return {
@@ -702,6 +735,11 @@
             <input type="checkbox" data-field="cat-equal"${cat.equal ? ' checked' : ''}>
             Count each assignment equally
           </label>
+          <label class="best-field" title="Only your best scores count, e.g. best 12 of 14. The lowest are dropped. Leave blank to count every assignment.">
+            Count best
+            <input type="number" data-field="cat-best" value="${esc(cat.best)}" min="1" step="1" placeholder="all" inputmode="numeric" aria-label="How many of the best assignments count">
+            of <span data-out="cat-pool">${cat.items.length}</span>
+          </label>
           <span class="cat-info" data-out="cat-info"></span>
         </footer>
       </article>`;
@@ -816,12 +854,17 @@
       const el = $(sel('data-cat', c.id), main);
       if (!el) continue;
       set('cat-pct', c.pct == null ? '—' : fmtPct(c.pct, 1), el);
+      set('cat-pool', String(c.pool), el);
       let info;
       if (!c.count) {
         info = 'No assignments yet — counts as remaining work.';
       } else {
         info = `${c.graded} of ${c.count} graded`;
-        if (c.equal && c.n && c.w > 0) info += ` · ${fmtNum(c.w / c.n)}% of the grade each`;
+        if (c.best != null) {
+          info += ` · best ${c.best} count`;
+          if (c.dropped.size) info += ` (${c.dropped.size} lowest dropped)`;
+        }
+        if (c.equal && c.keep && c.w > 0) info += ` · ${fmtNum(c.w / c.keep)}% of the grade each`;
         if (c.pct != null && c.w > 0) info += ` · ${fmtNum(c.w * c.pct)} of ${fmtNum(c.w)} pts so far`;
       }
       set('cat-info', info, el);
@@ -829,6 +872,7 @@
 
     // Items
     for (const cat of course.categories) {
+      const cs = s.cats.find((c) => c.id === cat.id);
       for (const it of cat.items) {
         const row = $(sel('data-item', it.id), main);
         if (!row) continue;
@@ -840,6 +884,10 @@
         if (e != null) {
           if (p != null && p > 0) {
             text = fmtPct(e / p, 1);
+            if (cs?.dropped.has(it.id)) {
+              tone = 'dropped';
+              title = `Dropped: only the best ${cs.best} count in this category`;
+            }
           } else if (cat.equal) {
             tone = 'ignored';
             title = 'Not counted: when assignments count equally, each one needs an "Out of" value';
@@ -1294,6 +1342,7 @@
       case 'cat-name': if (cat) cat.name = v; break;
       case 'cat-weight': if (cat) cat.weight = v; break;
       case 'cat-equal': if (cat) cat.equal = el.checked; break;
+      case 'cat-best': if (cat) cat.best = v; break;
       case 'item-name': if (item) item.name = v; break;
       case 'item-earned': if (item) item.earned = v; break;
       case 'item-possible': if (item) item.possible = v; break;

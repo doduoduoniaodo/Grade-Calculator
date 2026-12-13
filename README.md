@@ -20,7 +20,7 @@
 ## Features
 
 - **Terms and courses.** Group courses under terms (Fall 2026, Winter 2027, …). Each term shows its own GPA and average, and you can collapse, reorder or rename terms and move courses between them.
-- **Grade breakdowns.** Give each course weighted categories (Homework 20%, Midterm 30%, Final 50%, …) and enter scores as points, like 18 out of 20, or as percentages. Within a category, assignments can count by their points or all count equally.
+- **Grade breakdowns.** Give each course weighted categories (Homework 20%, Midterm 30%, Final 50%, …) and enter scores as points, like 18 out of 20, or as percentages. Within a category, assignments can count by their points or all count equally, and you can count only the best few (like best 12 of 14).
 - **Percentage, letter and GPA together.** Every course shows its current percentage, letter grade and grade points side by side.
 - **"What do I need?"** Set a target and see the average you need on the remaining work, plus your lowest and highest possible final grade.
 - **Term and overall GPA,** weighted by each course's credits.
@@ -81,6 +81,7 @@ More tips:
 - Click a term's name to see its summary, or the arrow beside it to collapse it.
 - To move a course to another term, use the **Term** menu at the top of the course page.
 - By default, a 27-point assignment counts less than a 100-point one in the same category. To make every assignment in a category count the same, tick **Count each assignment equally** at the bottom of the category. For example, 4 assignments in a 12% category are then worth 3% each.
+- If only your best scores count (for example "best 12 of 14 quizzes"), enter 12 in **Count best** at the bottom of the category. The lowest scores are dropped and shown crossed out. Leave it blank to count every assignment.
 - For extra credit, enter a score with *Out of* set to 0. The points are added without raising the total. This only works when **Count each assignment equally** is off.
 - To leave a course out of your GPA (for example, pass/fail), set its credits to 0.
 - Use **Export** to save a backup file, and **Import** to load it into the browser version, the desktop app or another computer.
@@ -88,9 +89,10 @@ More tips:
 ## How grades are calculated
 
 - **Category average:** points earned ÷ points possible, counting only assignments that have a score, so each assignment counts in proportion to its points. With **Count each assignment equally** on, it's the plain average of each assignment's percentage instead, so every assignment counts the same.
+- **Count best:** only that many of the category's highest-percentage scores count, and the rest are dropped. Extra-credit scores are never dropped. Until more than that many are graded, every graded score counts.
 - **Current grade:** the category averages weighted by their weights. Only categories with at least one score count, so it reflects the graded work so far.
 - **Where you could finish:** your final grade if you score 0% (lowest) or 100% (highest) on everything that's left.
-- **What do I need?:** the average you need on all remaining work to reach your target. Remaining work means blank scores plus categories with no assignments yet.
+- **What do I need?:** the average you need on all remaining work to reach your target, assuming you score the same on each remaining assignment. Remaining work means blank scores plus categories with no assignments yet. In a **Count best** category, the app accounts for future scores replacing low ones that would otherwise be dropped.
 - **Letter and GPA:** a grade at or above a letter's starting percentage gets that letter. Nothing is rounded first, so 89.6% is an A.
 - **Term and overall GPA:** the average of each course's grade points, weighted by credits. The average percentage is weighted the same way. Courses with no grades yet, or 0 credits, aren't counted.
 
