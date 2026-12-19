@@ -14,7 +14,7 @@ function createWindow() {
     minHeight: 520,
     show: false,
     title: 'Grade Calculator',
-    backgroundColor: nativeTheme.shouldUseDarkColors ? '#000000' : '#f2f2f7',
+    backgroundColor: nativeTheme.shouldUseDarkColors ? '#1e1e1e' : '#ffffff',
     autoHideMenuBar: true,
     webPreferences: {
       contextIsolation: true,

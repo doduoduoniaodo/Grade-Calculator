@@ -4,25 +4,16 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
-  <meta name="theme-color" content="#f2f2f7" media="(prefers-color-scheme: light)">
-  <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#1e1e1e" media="(prefers-color-scheme: dark)">
   <title>Grade Calculator</title>
   <link rel="stylesheet" href="styles.css">
   <script src="app.js" defer></script>
 </head>
 <body>
-  <header class="topbar">
-    <div class="brand"><span class="logo" aria-hidden="true">A+</span><span class="brand-name">Grade Calculator</span></div>
-    <div class="top-actions">
-      <button type="button" class="btn ghost small" id="settings-btn" data-action="open-settings" title="Default grading scale">Settings</button>
-      <button type="button" class="btn ghost small" data-action="export" title="Download all courses as a JSON backup">Export</button>
-      <button type="button" class="btn ghost small" data-action="import" title="Load courses from a JSON backup">Import</button>
-      <input type="file" id="import-file" accept="application/json,.json" hidden>
-    </div>
-  </header>
-
-  <div class="layout">
+  <div class="app">
     <aside class="sidebar" aria-label="Courses">
+      <div class="brand"><span class="logo" aria-hidden="true">A+</span><span class="brand-name">Grade Calculator</span></div>
       <section class="overall" id="overall" aria-label="Overall GPA" hidden>
         <div class="eyebrow">Overall</div>
         <div class="overall-row">
@@ -33,13 +24,33 @@
       </section>
       <div class="sidebar-head">
         <h2>Terms</h2>
-        <button type="button" class="btn small" data-action="add-term">+ Term</button>
+        <button type="button" class="btn ghost small" data-action="add-term">+ Term</button>
       </div>
       <nav id="course-list"></nav>
       <p class="sidebar-note">Saved automatically in this browser.</p>
     </aside>
 
-    <main id="main"></main>
+    <div class="content">
+      <header class="topbar">
+        <div class="top-actions" role="group" aria-label="App">
+          <button type="button" class="btn ghost" id="settings-btn" data-action="open-settings" title="Default grading scale">
+            <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M10.49 2.92L13.51 2.92L13.74 5.01L15.71 5.83L17.35 4.51L19.49 6.65L18.17 8.29L18.99 10.26L21.08 10.49L21.08 13.51L18.99 13.74L18.17 15.71L19.49 17.35L17.35 19.49L15.71 18.17L13.74 18.99L13.51 21.08L10.49 21.08L10.26 18.99L8.29 18.17L6.65 19.49L4.51 17.35L5.83 15.71L5.01 13.74L2.92 13.51L2.92 10.49L5.01 10.26L5.83 8.29L4.51 6.65L6.65 4.51L8.29 5.83L10.26 5.01Z"/><circle cx="12" cy="12" r="3.2"/></g></svg>
+            <span class="btn-label">Settings</span>
+          </button>
+          <button type="button" class="btn ghost" data-action="export" title="Download all courses as a JSON backup">
+            <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" d="M8.5 9.5H7A2 2 0 0 0 5 11.5v7A2 2 0 0 0 7 20.5h10a2 2 0 0 0 2-2v-7a2 2 0 0 0-2-2h-1.5M12 14V3.5M8.5 7L12 3.5 15.5 7"/></svg>
+            <span class="btn-label">Export</span>
+          </button>
+          <button type="button" class="btn ghost" data-action="import" title="Load courses from a JSON backup">
+            <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" d="M8.5 9.5H7A2 2 0 0 0 5 11.5v7A2 2 0 0 0 7 20.5h10a2 2 0 0 0 2-2v-7a2 2 0 0 0-2-2h-1.5M12 3.5V14M8.5 10.5L12 14l3.5-3.5"/></svg>
+            <span class="btn-label">Import</span>
+          </button>
+          <input type="file" id="import-file" accept="application/json,.json" hidden>
+        </div>
+      </header>
+
+      <main id="main"></main>
+    </div>
   </div>
 </body>
 </html>

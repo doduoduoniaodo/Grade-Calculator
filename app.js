@@ -652,6 +652,7 @@
         <div class="card range-card">
           <div class="eyebrow">Where you could finish</div>
           <div class="range-track" aria-hidden="true">
+            <div class="range-locked" data-out="locked"></div>
             <div class="range-band" data-out="band"></div>
             <div class="range-target" data-out="target-mark"></div>
             <div class="range-current" data-out="current-mark"></div>
@@ -664,6 +665,7 @@
           <div class="range-legend" aria-hidden="true">
             <span><i class="lg-dot"></i>Current</span>
             <span><i class="lg-tick"></i>Target</span>
+            <span><i class="lg-locked"></i>Locked in</span>
             <span><i class="lg-band"></i>Possible final</span>
           </div>
         </div>
@@ -814,12 +816,14 @@
       ? 'Enter scores below to see your grade.'
       : `Based on the ${fmtPct(s.gradedShare, 1)} of the course graded so far.`);
 
-    // Range bar
+    // Range bar: what's locked in (0% on the rest), then what's still possible (up to 100% on the rest).
     const band = out('band');
-    band.hidden = s.min == null;
+    const locked = out('locked');
+    band.hidden = locked.hidden = s.min == null;
     if (s.min != null) {
       const l = clamp(s.min * 100, 0, 100);
       const r = clamp(s.max * 100, 0, 100);
+      locked.style.width = `${l}%`;
       band.style.left = `${l}%`;
       band.style.width = `${Math.max(r - l, 0)}%`;
     }
