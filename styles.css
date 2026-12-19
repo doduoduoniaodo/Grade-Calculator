@@ -837,6 +837,32 @@ button.term-row:active { background: var(--track); }
   .top-actions .btn { min-height: 44px; }
 }
 
+/* ---------- macOS desktop app: no title bar ---------- */
+/* The close, minimize and zoom buttons sit in a strip at the top of the sidebar, level with the
+   toolbar (desktop/main.js places them). That strip and the empty part of the toolbar move the window,
+   as a title bar would. The menu bar already names the app, so the sidebar doesn't repeat it here. */
+.has-window-buttons .topbar { -webkit-app-region: drag; app-region: drag; user-select: none; }
+.has-window-buttons .top-actions { -webkit-app-region: no-drag; app-region: no-drag; }
+.has-window-buttons .sidebar { padding-top: 0; scroll-padding-top: calc(var(--toolbar-h) - 8px); }
+.has-window-buttons .brand {
+  position: sticky; top: 0; z-index: 1;
+  height: calc(var(--toolbar-h) - 8px);
+  margin: 0 -8px; padding: 0;
+  background: var(--sidebar);
+  -webkit-app-region: drag; app-region: drag;
+}
+.has-window-buttons .brand > * { display: none; }
+.has-window-buttons.is-full-screen .brand { height: 10px; }   /* full screen hides the window buttons */
+
+/* Compact width: the sidebar drops below the toolbar, so the window buttons sit at the toolbar's
+   leading end instead. */
+@media (max-width: 760px) {
+  .has-window-buttons .brand { display: none; }
+  .has-window-buttons .sidebar { padding-top: 10px; scroll-padding-top: 0; }
+  .has-window-buttons .topbar { padding-left: 84px; }
+  .has-window-buttons.is-full-screen .topbar { padding-left: 8px; }
+}
+
 /* ---------- Accessibility settings ---------- */
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {

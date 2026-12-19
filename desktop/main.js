@@ -16,6 +16,9 @@ function createWindow() {
     title: 'Grade Calculator',
     backgroundColor: nativeTheme.shouldUseDarkColors ? '#1e1e1e' : '#ffffff',
     autoHideMenuBar: true,
+    // On macOS the title bar folds into the page, as in Finder or Notes: the close, minimize and
+    // zoom buttons sit at the top of the sidebar, level with the toolbar buttons (centered 26 px down).
+    ...(isMac ? { titleBarStyle: 'hidden', trafficLightPosition: { x: 20, y: 18 } } : {}),
     webPreferences: {
       contextIsolation: true,
       nodeIntegration: false,
@@ -24,9 +27,22 @@ function createWindow() {
     },
   });
 
-  mainWindow.loadFile(path.join(__dirname, '..', 'index.html'));
+  // The query tells the page to leave room for the window buttons and make its toolbar drag the window.
+  // It doesn't change the page's origin, so saved grades stay where they are.
+  mainWindow.loadFile(path.join(__dirname, '..', 'index.html'), isMac ? { query: { titlebar: 'hidden' } } : {});
   mainWindow.once('ready-to-show', () => mainWindow.show());
   mainWindow.on('closed', () => { mainWindow = null; });
+
+  // The window buttons hide in full screen, so the page can take their space back.
+  if (isMac) {
+    const setFullScreen = (on) => {
+      mainWindow.webContents
+        .executeJavaScript(`document.documentElement.classList.toggle('is-full-screen', ${on})`)
+        .catch(() => {});
+    };
+    mainWindow.on('enter-full-screen', () => setFullScreen(true));
+    mainWindow.on('leave-full-screen', () => setFullScreen(false));
+  }
 
   // The app is one local page: open any web link in the default browser and never navigate away.
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {

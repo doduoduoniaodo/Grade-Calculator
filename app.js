@@ -1386,6 +1386,10 @@
   if (/\bElectron\//.test(navigator.userAgent)) {
     $('.sidebar-note').textContent = 'Saved automatically on this computer.';
   }
+  // The macOS desktop app hides its title bar (see desktop/main.js); leave room for the window buttons.
+  if (new URLSearchParams(location.search).get('titlebar') === 'hidden') {
+    document.documentElement.classList.add('has-window-buttons');
+  }
 
   renderAll();
 })();
